@@ -36,8 +36,6 @@ namespace adc
         adc_oneshot_unit_handle_t handle = nullptr;
         uint16_t voltage_mv[4096] = {};
         float offset_V[4] = {};
-        uint16_t current_low[4] = {};
-        uint16_t current_high[4] = {};
         uint16_t bus_low = 0;
         uint16_t bus_high = 4095;
     }
@@ -88,26 +86,6 @@ namespace adc
                 int raw = 0;
                 ESP_ERROR_CHECK(adc_oneshot_read(handle, CHANNEL[ch], &raw));
                 offset_V[ch] += voltage_mv[raw] * (0.001f / BASELINE_COUNT);
-            }
-        }
-
-        for(uint32_t ch = 0; ch < 4; ++ch)
-        {
-            for(uint32_t raw = 0; raw < 4096; ++raw)
-            {
-                const float current =
-                    (voltage_mv[raw] * 0.001f - offset_V[ch]) * 4.0f;
-
-                // ADC 过流保护
-                if(current < -6.0f)
-                {
-                    current_low[ch] = raw;
-                }
-
-                if(current <= 6.0f)
-                {
-                    current_high[ch] = raw;
-                }
             }
         }
 
@@ -165,22 +143,6 @@ namespace adc
 
         raw = static_cast<uint16_t>(adc_oneshot_ll_get_raw_result(ADC_UNIT_1));
         return true;
-    }
-
-    /**
-     * @brief 在 ISR 内检查两相电流的原始值是否超限
-     *
-     * @param[in] index 电机索引
-     * @param[in] a A 相原始采样
-     * @param[in] b B 相原始采样
-     *
-     * @return true 原始采样超出 ±6 A 对应的 ADC 范围
-     */
-    bool IRAM_ATTR overcurrent(uint32_t index, uint16_t a, uint16_t b)
-    {
-        const uint32_t ch = index * 2;
-        return a < current_low[ch] || a > current_high[ch] ||
-               b < current_low[ch + 1] || b > current_high[ch + 1];
     }
 
     /**
@@ -898,15 +860,12 @@ namespace pwm
                     (window_b ? 16U : 0U) |
                     (same_cycle ? 32U : 0U);
 
-        const bool over = adc::overcurrent(index, a, b);
-
-        if(output_enabled && (!raw_ok || over))
+        if(output_enabled && !raw_ok)
         {
-            trip(raw_ok ? motor::fault_code::OVERCURRENT
-                        : motor::fault_code::ADC_READ, index, a, b);
+            trip(motor::fault_code::ADC_READ, index, a, b);
         }
 
-        if(output_enabled && raw_ok && !over && window_a && window_b && same_cycle)
+        if(output_enabled && raw_ok && window_a && window_b && same_cycle)
         {
             __atomic_store_n(&last_valid_sample_us[index],
                              out.timestamp_us, __ATOMIC_RELEASE);
@@ -1040,8 +999,10 @@ namespace foc
         };
 
         // 两轮共用带轮工况下整定的 d/q 轴 PI，目标带宽约 300 Hz。
-        constexpr pi_gains D_GAINS = {0.0446f, 165.0f};
-        constexpr pi_gains Q_GAINS = {0.0430f, 162.5f};
+        constexpr pi_gains D_GAINS = {0.0375f, 147.0f};
+        constexpr pi_gains Q_GAINS = {0.0392f, 154.0f};
+        // 一阶离散低通在每路 5 kHz 更新时的 -3 dB 频率为 1.8 kHz。
+        constexpr float CURRENT_FILTER_RATE = 20389.584f;
         constexpr float DOB_GAIN = 0.25f;
         constexpr float DOB_LIMIT_A = 0.35f;
         constexpr float BUS_LIMIT_RATIO = 0.48f;
@@ -1049,6 +1010,7 @@ namespace foc
         constexpr uint32_t SINE_TABLE_SIZE = 4096;
         constexpr uint32_t SINE_TABLE_MASK = SINE_TABLE_SIZE - 1;
         constexpr float MAX_TARGET_A = 6.0f;
+        constexpr float OVERCURRENT_A = 6.0f;
 
         struct state
         {
@@ -1056,6 +1018,8 @@ namespace foc
             float zero_rad = 0.0f;
             float integral_d = 0.0f;
             float integral_q = 0.0f;
+            float filtered_a = 0.0f;
+            float filtered_b = 0.0f;
             uint32_t last_sample_us = 0;
             bool aligned = false;
         };
@@ -1179,7 +1143,7 @@ namespace foc
     }
 
     /**
-     * @brief 在进入正常电流环前清空 PI 积分及时间基准
+     * @brief 在进入正常电流环前清空 PI 积分、滤波状态及时间基准
      */
     void reset()
     {
@@ -1187,6 +1151,8 @@ namespace foc
         {
             motors[i].integral_d = 0.0f;
             motors[i].integral_q = 0.0f;
+            motors[i].filtered_a = 0.0f;
+            motors[i].filtered_b = 0.0f;
             motors[i].last_sample_us = 0;
         }
     }
@@ -1241,8 +1207,40 @@ namespace foc
                          motors[index].zero_rad);
         }
 
-        const float ia = adc::current(index * 2, raw.raw_a, index);
-        const float ib = adc::current(index * 2 + 1, raw.raw_b, index);
+        auto &state = motors[index];
+        uint32_t dt_us = 200;
+        if(!aligning)
+        {
+            if(state.last_sample_us)
+            {
+                dt_us = raw.timestamp_us - state.last_sample_us;
+            }
+            state.last_sample_us = raw.timestamp_us;
+
+            if(dt_us == 0 || dt_us > pwm::SAMPLE_TIMEOUT_US)
+            {
+                pwm::trip(motor::fault_code::SAMPLE_TIMEOUT, index, 0, 0,
+                    motor::fault_source::FOC_INTERVAL, dt_us);
+                return false;
+            }
+        }
+
+        const float dt = dt_us * 1.0e-6f;
+        const float filter_step = dt * CURRENT_FILTER_RATE;
+        const float filter_weight = filter_step / (1.0f + filter_step);
+        const float measured_a = adc::current(index * 2, raw.raw_a, index);
+        const float measured_b = adc::current(index * 2 + 1, raw.raw_b, index);
+        state.filtered_a += filter_weight * (measured_a - state.filtered_a);
+        state.filtered_b += filter_weight * (measured_b - state.filtered_b);
+
+        const float ia = state.filtered_a;
+        const float ib = state.filtered_b;
+        if(fabsf(ia) > OVERCURRENT_A || fabsf(ib) > OVERCURRENT_A)
+        {
+            pwm::trip(motor::fault_code::OVERCURRENT, index, raw.raw_a, raw.raw_b);
+            return false;
+        }
+
         const float ic = -ia - ib;
         const float beta = (ia + 2.0f * ib) * INV_SQRT3;
         float cs = 0.0f;
@@ -1270,18 +1268,6 @@ namespace foc
 
         if(!aligning)
         {
-            const uint32_t dt_us = motors[index].last_sample_us
-                ? raw.timestamp_us - motors[index].last_sample_us
-                : 200;
-            motors[index].last_sample_us = raw.timestamp_us;
-
-            if(dt_us == 0 || dt_us > pwm::SAMPLE_TIMEOUT_US)
-            {
-                pwm::trip(motor::fault_code::SAMPLE_TIMEOUT, index, 0, 0,
-                    motor::fault_source::FOC_INTERVAL, dt_us);
-                return false;
-            }
-
             float target_q = target.iq_A;
 
             if(target_q != 0.0f)
@@ -1297,7 +1283,6 @@ namespace foc
                 }
             }
 
-            const float dt = dt_us * 1.0e-6f;
             const float error_d = target.id_A - id;
             const float error_q = target_q - iq;
             const pi_gains d = D_GAINS;
