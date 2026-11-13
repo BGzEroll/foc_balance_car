@@ -1,4 +1,5 @@
 #include "sensor.h"
+#include "motor_observer.h"
 
 #include "sys_time.h"
 #include <math.h>
@@ -293,7 +294,9 @@ namespace as5600
 
         constexpr float TWO_PI = 6.28318530717958647692f;
         constexpr float COUNT_TO_RAD = TWO_PI / static_cast<float>(RESOLUTION);
-        constexpr float OBSERVER_TAU_S = 0.004f;
+        // 台架辨识的 Kt/J，单位 (rad/s²)/A。MA 空载，MB 带轮。
+        constexpr float ACCELERATION_PER_AMP[2] = {3600.0f, 440.0f};
+        constexpr float DOB_BANDWIDTH_RAD_S[2] = {565.486678f, 345.575192f};
 
         struct state
         {
@@ -306,8 +309,8 @@ namespace as5600
             uint64_t last_time_us = 0;
 
             int32_t turns = 0;
-            float speed_rad_s = 0.0f;
-            float observer_error_rad = 0.0f;
+            float acceleration_rad_s2 = 0.0f;
+            motor_observer::state observer;
         };
 
         state left;
@@ -321,7 +324,7 @@ namespace as5600
          *
          * @return 编码器数据
          */
-        sensor::encoder_data process(state &encoder, uint64_t now_us)
+        sensor::encoder_data process(state &encoder, uint32_t index, uint64_t now_us)
         {
             const uint16_t raw =
                 static_cast<uint16_t>(
@@ -336,7 +339,6 @@ namespace as5600
                 encoder.last_time_us = now_us;
 
                 encoder.turns = 0;
-                encoder.speed_rad_s = 0.0f;
             }
             else
             {
@@ -362,18 +364,8 @@ namespace as5600
                     const float dt = static_cast<float>(dt_us) * 1.0e-6f;
                     const float delta_rad = static_cast<float>(delta) * COUNT_TO_RAD;
 
-                    const float pole = OBSERVER_TAU_S /
-                        (OBSERVER_TAU_S + 2.0f * dt);
-
-                    const float beta = (1.0f - pole) * (1.0f - pole);
-
-                    const float prediction =
-                        encoder.observer_error_rad + dt * encoder.speed_rad_s;
-
-                    const float residual = delta_rad - prediction;
-
-                    encoder.observer_error_rad = -pole * pole * residual;
-                    encoder.speed_rad_s += beta / dt * residual;
+                    encoder.observer.update(delta_rad, dt, encoder.acceleration_rad_s2,
+                                            DOB_BANDWIDTH_RAD_S[index]);
                 }
 
                 encoder.last_raw = raw;
@@ -385,7 +377,7 @@ namespace as5600
             data.single_turn_rad = static_cast<float>(raw) * COUNT_TO_RAD;
             data.angle_rad = static_cast<float>(encoder.turns) * TWO_PI +
                              data.single_turn_rad;
-            data.speed_rad_s = encoder.speed_rad_s;
+            data.speed_rad_s = encoder.observer.speed_rad_s;
 
             return data;
         }
@@ -1483,7 +1475,7 @@ namespace sensor
         void handle_left_encoder()
         {
             i2c::left.pending = false;
-            publish_left(as5600::process(as5600::left, i2c::left.completion_time_us));
+            publish_left(as5600::process(as5600::left, 0, i2c::left.completion_time_us));
             as5600::start_left_read();
         }
 
@@ -1495,7 +1487,7 @@ namespace sensor
             i2c::right.pending = false;
 
             const uint64_t now_us = i2c::right.completion_time_us;
-            publish_right(as5600::process(as5600::right, now_us));
+            publish_right(as5600::process(as5600::right, 1, now_us));
 
             // 到达 IMU 采样时刻时，暂时切换到 MPU6050
             if(now_us >= next_imu_time_us)
@@ -1637,6 +1629,25 @@ namespace sensor
         }
 
         recover_stalled_transactions(allow_recovery);
+    }
+
+    // 由拥有编码器状态的 FOC 任务调用。
+    void set_motor_current(uint32_t index, float encoder_signed_iq_A)
+    {
+        auto &encoder = index == 0 ? as5600::left : as5600::right;
+        encoder.acceleration_rad_s2 = as5600::ACCELERATION_PER_AMP[index] * encoder_signed_iq_A;
+    }
+
+    float disturbance_current(uint32_t index)
+    {
+        const auto &encoder = index == 0 ? as5600::left : as5600::right;
+        return encoder.observer.disturbance_rad_s2 * (1.0f / as5600::ACCELERATION_PER_AMP[index]);
+    }
+
+    void get_encoders(encoder_data (&encoders)[2])
+    {
+        encoders[0] = latest_package.left_encoder;
+        encoders[1] = latest_package.right_encoder;
     }
 
     /**
