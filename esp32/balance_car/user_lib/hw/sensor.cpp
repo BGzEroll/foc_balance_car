@@ -294,9 +294,9 @@ namespace as5600
 
         constexpr float TWO_PI = 6.28318530717958647692f;
         constexpr float COUNT_TO_RAD = TWO_PI / static_cast<float>(RESOLUTION);
-        // 台架辨识的 Kt/J，单位 (rad/s²)/A。MA 空载，MB 带轮。
-        constexpr float ACCELERATION_PER_AMP[2] = {3600.0f, 440.0f};
-        constexpr float DOB_BANDWIDTH_RAD_S[2] = {565.486678f, 345.575192f};
+        // 以带轮台架辨识的 Kt/J 为两轮的标称值，单位 (rad/s²)/A。
+        constexpr float ACCELERATION_PER_AMP = 440.0f;
+        constexpr float DOB_BANDWIDTH_RAD_S = 345.575192f;
 
         struct state
         {
@@ -324,7 +324,7 @@ namespace as5600
          *
          * @return 编码器数据
          */
-        sensor::encoder_data process(state &encoder, uint32_t index, uint64_t now_us)
+        sensor::encoder_data process(state &encoder, uint64_t now_us)
         {
             const uint16_t raw =
                 static_cast<uint16_t>(
@@ -365,7 +365,7 @@ namespace as5600
                     const float delta_rad = static_cast<float>(delta) * COUNT_TO_RAD;
 
                     encoder.observer.update(delta_rad, dt, encoder.acceleration_rad_s2,
-                                            DOB_BANDWIDTH_RAD_S[index]);
+                                            DOB_BANDWIDTH_RAD_S);
                 }
 
                 encoder.last_raw = raw;
@@ -1475,7 +1475,7 @@ namespace sensor
         void handle_left_encoder()
         {
             i2c::left.pending = false;
-            publish_left(as5600::process(as5600::left, 0, i2c::left.completion_time_us));
+            publish_left(as5600::process(as5600::left, i2c::left.completion_time_us));
             as5600::start_left_read();
         }
 
@@ -1487,7 +1487,7 @@ namespace sensor
             i2c::right.pending = false;
 
             const uint64_t now_us = i2c::right.completion_time_us;
-            publish_right(as5600::process(as5600::right, 1, now_us));
+            publish_right(as5600::process(as5600::right, now_us));
 
             // 到达 IMU 采样时刻时，暂时切换到 MPU6050
             if(now_us >= next_imu_time_us)
@@ -1635,13 +1635,13 @@ namespace sensor
     void set_motor_current(uint32_t index, float encoder_signed_iq_A)
     {
         auto &encoder = index == 0 ? as5600::left : as5600::right;
-        encoder.acceleration_rad_s2 = as5600::ACCELERATION_PER_AMP[index] * encoder_signed_iq_A;
+        encoder.acceleration_rad_s2 = as5600::ACCELERATION_PER_AMP * encoder_signed_iq_A;
     }
 
     float disturbance_current(uint32_t index)
     {
         const auto &encoder = index == 0 ? as5600::left : as5600::right;
-        return encoder.observer.disturbance_rad_s2 * (1.0f / as5600::ACCELERATION_PER_AMP[index]);
+        return encoder.observer.disturbance_rad_s2 * (1.0f / as5600::ACCELERATION_PER_AMP);
     }
 
     void get_encoders(encoder_data (&encoders)[2])

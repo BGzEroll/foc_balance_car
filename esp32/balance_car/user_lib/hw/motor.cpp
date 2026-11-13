@@ -1039,10 +1039,10 @@ namespace foc
             float ki;
         };
 
-        // MA、MB 的 d/q 轴以台架实测闭环 -3 dB 约 300 Hz 为目标。
-        constexpr pi_gains D_GAINS[2] = {{0.0437f, 160.0f}, {0.0446f, 165.0f}};
-        constexpr pi_gains Q_GAINS[2] = {{0.0360f, 139.0f}, {0.0430f, 162.5f}};
-        constexpr float DOB_GAIN[2] = {0.20f, 0.25f};
+        // 两轮共用带轮工况下整定的 d/q 轴 PI，目标带宽约 300 Hz。
+        constexpr pi_gains D_GAINS = {0.0446f, 165.0f};
+        constexpr pi_gains Q_GAINS = {0.0430f, 162.5f};
+        constexpr float DOB_GAIN = 0.25f;
         constexpr float DOB_LIMIT_A = 0.35f;
         constexpr float BUS_LIMIT_RATIO = 0.48f;
         constexpr float POLE_PAIRS = 7.0f;
@@ -1288,7 +1288,7 @@ namespace foc
             {
                 const float disturbance = sensor::disturbance_current(index) * motors[index].direction;
                 const float compensation = fmaxf(-DOB_LIMIT_A,
-                    fminf(DOB_LIMIT_A, -DOB_GAIN[index] * disturbance));
+                    fminf(DOB_LIMIT_A, -DOB_GAIN * disturbance));
                 target_q += compensation;
                 const float q_limit_squared = MAX_TARGET_A * MAX_TARGET_A - target.id_A * target.id_A;
                 if(target_q * target_q > q_limit_squared)
@@ -1300,8 +1300,8 @@ namespace foc
             const float dt = dt_us * 1.0e-6f;
             const float error_d = target.id_A - id;
             const float error_q = target_q - iq;
-            const pi_gains d = D_GAINS[index];
-            const pi_gains q = Q_GAINS[index];
+            const pi_gains d = D_GAINS;
+            const pi_gains q = Q_GAINS;
             const float proportional_d = d.kp * error_d;
             const float proportional_q = q.kp * error_q;
             const float candidate_d = motors[index].integral_d + d.ki * dt * error_d;
