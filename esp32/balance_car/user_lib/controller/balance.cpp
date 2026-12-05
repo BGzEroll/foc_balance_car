@@ -35,6 +35,8 @@ namespace balance
         {
             NONE,
             START,
+            START_FROM_SUPPORT,
+            JOG,
             STOP
         };
 
@@ -44,6 +46,13 @@ namespace balance
         status latest_status{};
         portMUX_TYPE status_lock = portMUX_INITIALIZER_UNLOCKED;
         reference requested_target{};
+        struct jog_request
+        {
+            float forward_A = 0.0f;
+            float yaw_A = 0.0f;
+            uint32_t duration_ms = 0;
+        };
+        jog_request requested_jog{};
 
         /**
          * @brief 将输入限制在对称范围内
@@ -137,14 +146,13 @@ namespace balance
         float dt_s,
         const gains &tuning)
     {
-        if(!controller.first_sample)
+        if(controller.first_sample)
         {
-            controller.distance_m +=
-                dt_s * (controller.previous_speed_m_s + measured.speed_m_s) * 0.5f;
+            controller.position_origin_m = measured.wheel_position_m;
+            controller.first_sample = false;
         }
 
-        controller.first_sample = false;
-        controller.previous_speed_m_s = measured.speed_m_s;
+        controller.distance_m = measured.wheel_position_m - controller.position_origin_m;
 
         output out{};
 
@@ -189,7 +197,8 @@ namespace balance
         const float differential =
             tuning.yaw_kp * yaw_error +
             tuning.yaw_ki * yaw_integral +
-            tuning.yaw_kd * (target.yaw_rate_rad_s - measured.yaw_rate_rad_s);
+            tuning.yaw_kd * (target.yaw_rate_rad_s - measured.yaw_rate_rad_s) +
+            tuning.yaw_rate_ff * target.yaw_rate_rad_s;
 
         const float current_limit = fminf(MAX_CURRENT_A, fabsf(limit.current_A));
         const float balance_current = clamp(common * 0.5f, current_limit);
@@ -234,6 +243,12 @@ namespace balance
             uint64_t previous_imu_us = 0;
             uint64_t last_control_us = 0;
             uint32_t arm_samples = 0;
+            uint64_t recovery_start_us = 0;
+            float recovery_start_m = 0.0f;
+            float recovery_start_pitch = 0.0f;
+            uint64_t jog_until_us = 0;
+            float jog_origin_m = 0.0f;
+            jog_request jog{};
 
             bool previous_ready = false;
             bool active = false;
@@ -241,6 +256,8 @@ namespace balance
             bool command_started = false;
             bool manual_control = false;
             bool manual_braking = false;
+            bool recovering = false;
+            bool capture_braking = false;
             float brake_speed_m_s = 0.0f;
         };
 
@@ -287,6 +304,10 @@ namespace balance
         void reset_control(session &control)
         {
             control.active = false;
+            control.recovering = false;
+            control.capture_braking = false;
+            control.recovery_start_us = 0;
+            control.jog_until_us = 0;
             control.arm_samples = 0;
             control.manual_control = false;
             control.manual_braking = false;
@@ -298,6 +319,7 @@ namespace balance
 
             portENTER_CRITICAL(&status_lock);
             latest_status.active = false;
+            latest_status.recovering = false;
             latest_status.command = output{};
             requested_target = reference{};
             portEXIT_CRITICAL(&status_lock);
@@ -334,6 +356,7 @@ namespace balance
             snapshot.dt_us = dt_us;
             snapshot.calculate_us = calculate_us;
             snapshot.active = control.active;
+            snapshot.recovering = control.recovering;
             snapshot.measured = measured;
             snapshot.controller = control.controller;
             snapshot.command = command;
@@ -346,6 +369,21 @@ namespace balance
         /**
          * @brief 连续确认直立、低速且摇杆回中后恢复平衡
          */
+        void begin_balance(session &control, const observation &measured)
+        {
+            control.active = true;
+            control.capture_braking = control.recovering && fabsf(measured.speed_m_s) > 0.03f;
+            control.brake_speed_m_s = measured.speed_m_s;
+            control.recovering = false;
+            control.controller = state{};
+            control.target = reference{};
+            control.target.yaw_rad = measured.yaw_rad;
+
+            portENTER_CRITICAL(&status_lock);
+            requested_target = control.target;
+            portEXIT_CRITICAL(&status_lock);
+        }
+
         bool arm(
             session &control,
             const observation &measured,
@@ -378,15 +416,54 @@ namespace balance
                 return false;
             }
 
-            control.active = true;
-            control.controller = state{};
-            control.target = reference{};
-            control.target.yaw_rad = measured.yaw_rad;
-
-            portENTER_CRITICAL(&status_lock);
-            requested_target = control.target;
-            portEXIT_CRITICAL(&status_lock);
+            begin_balance(control, measured);
             return true;
+        }
+
+        output lift_from_support(session &control, const observation &measured, uint64_t now_us)
+        {
+            constexpr float MAX_SUPPORT_PITCH = 1.25f;
+            constexpr float CAPTURE_PITCH = 0.21f;
+            constexpr float MAX_LIFT_CURRENT_A = 4.8f;
+            const float tilt = fabsf(measured.pitch_rad);
+            if(!control.recovery_start_us)
+            {
+                control.recovery_start_us = now_us;
+                control.recovery_start_m = measured.wheel_position_m;
+                control.recovery_start_pitch = tilt;
+            }
+
+            const uint64_t elapsed = now_us - control.recovery_start_us;
+            if(tilt < CAPTURE_PITCH && fabsf(measured.pitch_rate_rad_s) < 3.5f)
+            {
+                begin_balance(control, measured);
+                return {};
+            }
+
+            if(tilt > MAX_SUPPORT_PITCH || elapsed > 1100000 ||
+               (elapsed > 450000 && tilt > control.recovery_start_pitch - 0.10f) ||
+               fabsf(measured.wheel_position_m - control.recovery_start_m) > 0.20f ||
+               fabsf(measured.speed_m_s) > 1.25f)
+            {
+                standby(control);
+                output_enabled = false;
+                return {};
+            }
+
+            const float ramp = fminf(1.0f, elapsed * (1.0f / 80000.0f));
+            const float current = clamp(10.0f * measured.pitch_rad + 1.05f * measured.pitch_rate_rad_s,
+                                        ramp * MAX_LIFT_CURRENT_A);
+            const float steering = clamp(-0.5f * measured.yaw_rate_rad_s,
+                                         fminf(0.8f, MAX_LIFT_CURRENT_A - fabsf(current)));
+            output command{};
+            command.current_A[0] = current - steering;
+            command.current_A[1] = current + steering;
+            if(send_current(control, command))
+            {
+                control.held_command = command;
+                control.last_control_us = now_us;
+            }
+            return command;
         }
 
         /**
@@ -398,9 +475,24 @@ namespace balance
             session &control,
             const observation &measured,
             const gamepad::state &pad,
-            float dt_s,
             uint64_t now_us)
         {
+            const float distance_m = control.controller.first_sample ? 0.0f :
+                measured.wheel_position_m - control.controller.position_origin_m;
+            if(control.capture_braking)
+            {
+                control.target.position_m = distance_m;
+                if(fabsf(measured.speed_m_s) < 0.03f ||
+                   measured.speed_m_s * control.brake_speed_m_s <= 0.0f)
+                {
+                    control.capture_braking = false;
+                    portENTER_CRITICAL(&status_lock);
+                    requested_target = control.target;
+                    portEXIT_CRITICAL(&status_lock);
+                }
+                return;
+            }
+
             if(!pad.neutral_seen && !control.manual_control)
             {
                 portENTER_CRITICAL(&status_lock);
@@ -424,9 +516,6 @@ namespace balance
                 fresh(pad.received_us, now_us, GAMEPAD_TIMEOUT_US);
             const float speed = input_fresh ? MANUAL_SPEED_M_S * pad.forward : 0.0f;
             const float turn = input_fresh ? MANUAL_YAW_RATE_RAD_S * pad.turn : 0.0f;
-            const float distance_m = control.controller.distance_m +
-                (control.controller.first_sample ? 0.0f :
-                    dt_s * (control.controller.previous_speed_m_s + measured.speed_m_s) * 0.5f);
 
             if(speed != 0.0f)
             {
@@ -497,16 +586,18 @@ namespace balance
                     continue;
                 }
 
-                if(!control.previous_ready || request == action::START)
+                const bool start_requested = request == action::START || request == action::START_FROM_SUPPORT;
+                if(!control.previous_ready || start_requested)
                 {
                     sensor::reset_attitude();
                     reset_control(control);
                     control.previous_imu_us = 0;
                     control.previous_ready = true;
 
-                    if(request == action::START)
+                    if(start_requested)
                     {
                         output_enabled = true;
+                        control.recovering = request == action::START_FROM_SUPPORT;
                     }
                 }
 
@@ -568,8 +659,10 @@ namespace balance
                     FORWARD_SIGN[1] * foc.current[1].encoder_direction *
                         sensors.right_encoder.speed_rad_s
                 };
-                const observation measured = observe(
+                observation measured = observe(
                     sensors.imu.angle, sensors.imu.gyro, wheel_speed_rad_s);
+                measured.wheel_position_m = WHEEL_RADIUS_M *
+                    (0.5f * (wheel_angle_rad[0] + wheel_angle_rad[1]) + measured.pitch_rad);
                 const bool valid =
                     isfinite(measured.pitch_rad) && isfinite(measured.pitch_rate_rad_s) &&
                     isfinite(measured.yaw_rad) && isfinite(measured.yaw_rate_rad_s) &&
@@ -588,11 +681,43 @@ namespace balance
                 output command{};
                 uint32_t calculate_us = 0;
 
-                if(upright_cos < cosf(MAX_TILT_RAD))
+                if(request == action::JOG && !control.active && !control.recovering)
+                {
+                    portENTER_CRITICAL(&status_lock);
+                    control.jog = requested_jog;
+                    portEXIT_CRITICAL(&status_lock);
+                    control.jog_until_us = now_us + control.jog.duration_ms * 1000U;
+                    control.jog_origin_m = measured.wheel_position_m;
+                    output_enabled = false;
+                }
+
+                if(control.jog_until_us)
+                {
+                    if(now_us >= control.jog_until_us || fabsf(measured.pitch_rad) < 0.50f ||
+                       fabsf(measured.wheel_position_m - control.jog_origin_m) > 0.12f)
+                    {
+                        standby(control);
+                    }
+                    else
+                    {
+                        command.current_A[0] = control.jog.forward_A - control.jog.yaw_A;
+                        command.current_A[1] = control.jog.forward_A + control.jog.yaw_A;
+                        send_current(control, command);
+                    }
+                    publish_status(control, measured, command, now_us,
+                        sensors.imu.timestamp_us, dt_us, calculate_us);
+                    continue;
+                }
+
+                if(control.recovering && !control.stopped)
+                {
+                    command = lift_from_support(control, measured, now_us);
+                }
+                if(!control.recovering && upright_cos < cosf(MAX_TILT_RAD))
                 {
                     standby(control);
                 }
-                else if(!output_enabled)
+                else if(!control.recovering && !output_enabled)
                 {
                     update(measured, control.target, control.limit, control.controller, dt_s, tuning);
 
@@ -602,14 +727,14 @@ namespace balance
                         send_current(control, output{});
                     }
                 }
-                else if(!control.stopped)
+                else if(!control.recovering && !control.stopped)
                 {
                     gamepad::state pad{};
                     gamepad::get_state(pad);
 
                     if(control.active || arm(control, measured, pad, upright_cos, now_us))
                     {
-                        update_reference(control, measured, pad, dt_s, now_us);
+                        update_reference(control, measured, pad, now_us);
                         const uint64_t began_us = esp_timer_get_time();
                         command = update(
                             measured, control.target, control.limit, control.controller, dt_s, tuning);
@@ -674,7 +799,7 @@ namespace balance
      * @return true 请求已接收，后续仍需连续确认直立和低速
      * @return false 控制器未初始化或电机未就绪
      */
-    bool start()
+    bool start(bool from_support)
     {
         motor::foc_info foc{};
 
@@ -683,8 +808,29 @@ namespace balance
             return false;
         }
 
-        __atomic_store_n(&requested_action, action::START, __ATOMIC_RELEASE);
+        __atomic_store_n(&requested_action,
+            from_support ? action::START_FROM_SUPPORT : action::START, __ATOMIC_RELEASE);
         return true;
+    }
+
+    bool jog(float forward_A, float yaw_A, uint32_t duration_ms)
+    {
+        motor::foc_info foc{};
+        if(!(fabsf(forward_A) + fabsf(yaw_A) <= 3.0f) || duration_ms == 0 || duration_ms > 650 ||
+           !initialized || !motor::get_info(foc) || !foc.ready || foc.fault.active)
+        {
+            return false;
+        }
+
+        portENTER_CRITICAL(&status_lock);
+        const bool idle = !latest_status.active && !latest_status.recovering;
+        if(idle)
+        {
+            requested_jog = {forward_A, yaw_A, duration_ms};
+            __atomic_store_n(&requested_action, action::JOG, __ATOMIC_RELEASE);
+        }
+        portEXIT_CRITICAL(&status_lock);
+        return idle;
     }
 
     /**

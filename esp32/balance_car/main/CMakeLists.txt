@@ -2,6 +2,7 @@ idf_component_register(
     SRCS
         "main.c"
         "../user_lib/app.cpp"
+        "../user_lib/console.cpp"
         "../user_lib/controller/balance.cpp"
         "../user_lib/hw/sensor.cpp"
         "../user_lib/hw/motor.cpp"

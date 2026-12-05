@@ -89,6 +89,8 @@ namespace motor
 
         float bus_voltage_V = 0.0f;
         uint64_t bus_timestamp_us = 0;
+        float alignment_error_rad[2] = {};
+        float alignment_peak_rad[2] = {};
 
         fault_info fault = {};
     };

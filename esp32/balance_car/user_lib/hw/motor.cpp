@@ -128,7 +128,7 @@ namespace adc
         }
 
         adc_oneshot_ll_set_channel(ADC_UNIT_1, channel);
-        adc_oneshot_ll_start(ADC_UNIT_1);
+        adc_oneshot_ll_start(ADC_UNIT_1, true);
 
         const uint32_t start = esp_cpu_get_cycle_count();
 
@@ -998,9 +998,9 @@ namespace foc
             float ki;
         };
 
-        // 两轮共用带轮工况下整定的 d/q 轴 PI，目标带宽约 300 Hz。
-        constexpr pi_gains D_GAINS = {0.0375f, 147.0f};
-        constexpr pi_gains Q_GAINS = {0.0392f, 154.0f};
+        // 左右电机分别按带轮实测整定，目标闭环带宽 400 Hz。
+        constexpr pi_gains D_GAINS[2] = {{0.043f, 170.0f}, {0.044f, 174.0f}};
+        constexpr pi_gains Q_GAINS[2] = {{0.0435f, 172.0f}, {0.045f, 179.0f}};
         // 一阶离散低通在每路 5 kHz 更新时的 -3 dB 频率为 1.8 kHz。
         constexpr float CURRENT_FILTER_RATE = 20389.584f;
         constexpr float DOB_GAIN = 0.25f;
@@ -1285,8 +1285,8 @@ namespace foc
 
             const float error_d = target.id_A - id;
             const float error_q = target_q - iq;
-            const pi_gains d = D_GAINS;
-            const pi_gains q = Q_GAINS;
+            const pi_gains d = D_GAINS[index];
+            const pi_gains q = Q_GAINS[index];
             const float proportional_d = d.kp * error_d;
             const float proportional_q = q.kp * error_q;
             const float candidate_d = motors[index].integral_d + d.ki * dt * error_d;
@@ -1344,6 +1344,7 @@ namespace motor
             WAITING,
             LOCK,
             SWEEP,
+            UNWIND,
             FINAL,
             STOP,
             RUN
@@ -1361,6 +1362,8 @@ namespace motor
             double final_angle_sum = 0.0;
             uint16_t stable_count = 0;
             uint16_t final_count = 0;
+            float home_rad[2] = {};
+            float peak_rad[2] = {};
         };
 
         session calibration{};
@@ -1478,6 +1481,8 @@ namespace motor
                 if(bus_valid && sensors.imu.timestamp_us != 0 &&
                    fresh(encoders[0], now64) && fresh(encoders[1], now64))
                 {
+                    calibration.home_rad[0] = encoders[0].angle_rad;
+                    calibration.home_rad[1] = encoders[1].angle_rad;
                     begin_alignment(0, now64);
                 }
                 else if(now - calibration.boot_us > WAIT_TIMEOUT_US)
@@ -1486,6 +1491,13 @@ namespace motor
                                         : fault_code::BUS_VOLTAGE);
                 }
                 return;
+            }
+
+            const float offset[2] = {encoders[0].angle_rad - calibration.home_rad[0],
+                                     encoders[1].angle_rad - calibration.home_rad[1]};
+            for(uint32_t i = 0; i < 2; ++i)
+            {
+                calibration.peak_rad[i] = fmaxf(calibration.peak_rad[i], fabsf(offset[i]));
             }
 
             if(calibration.state == stage::STOP)
@@ -1509,6 +1521,14 @@ namespace motor
                     foc::reset();
                     calibration.state = stage::RUN;
                     calibration.began_us = now64;
+
+                    portENTER_CRITICAL(&info_lock);
+                    for(uint32_t i = 0; i < 2; ++i)
+                    {
+                        latest.alignment_error_rad[i] = offset[i];
+                        latest.alignment_peak_rad[i] = calibration.peak_rad[i];
+                    }
+                    portEXIT_CRITICAL(&info_lock);
 
                     if(!pwm::start(3U))
                     {
@@ -1568,11 +1588,14 @@ namespace motor
                 else
                 {
                     calibration.start_angle = delta > 0.0f ? 1.0f : -1.0f;
-                    calibration.state = stage::FINAL;
+                    calibration.state = stage::UNWIND;
                     calibration.began_us = now64;
-                    calibration.final_angle_sum = 0.0;
-                    calibration.final_count = 0;
                 }
+            }
+            else if(calibration.state == stage::UNWIND && elapsed >= ALIGN_SWEEP_US)
+            {
+                calibration.state = stage::FINAL;
+                calibration.began_us = now64;
             }
             else if(calibration.state == stage::FINAL)
             {
@@ -1648,6 +1671,7 @@ namespace motor
 
             const bool aligning = calibration.state == stage::LOCK ||
                                   calibration.state == stage::SWEEP ||
+                                  calibration.state == stage::UNWIND ||
                                   calibration.state == stage::FINAL;
 
             if(aligning && index != calibration.motor)
@@ -1669,10 +1693,11 @@ namespace motor
                     sample.timestamp_us -
                     static_cast<uint32_t>(calibration.began_us);
 
-                if(calibration.state == stage::SWEEP)
+                if(calibration.state == stage::SWEEP || calibration.state == stage::UNWIND)
                 {
-                    theta = 2.0f * TWO_PI * fminf(
-                        static_cast<float>(elapsed) / ALIGN_SWEEP_US, 1.0f);
+                    const float progress = fminf(static_cast<float>(elapsed) / ALIGN_SWEEP_US, 1.0f);
+                    const float rotation = calibration.state == stage::SWEEP ? progress : 1.0f - progress;
+                    theta = 2.0f * TWO_PI * rotation;
                     voltage = ALIGN_VOLTAGE;
                 }
                 else if(calibration.state == stage::LOCK)
