@@ -1,8 +1,11 @@
 #include "sensor.h"
+#include "timing.h"
 #include "motor_observer.h"
+#include "attitude_covariance.h"
 
 #include "sys_time.h"
 #include <math.h>
+#include <cstdio>
 #include "driver/i2c_master.h"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
@@ -10,6 +13,7 @@
 
 namespace i2c
 {
+    uint32_t retained_pointer = 1;
     constexpr uint32_t LEFT_DONE = (1U << 0);
     constexpr uint32_t RIGHT_DONE = (1U << 1);
 
@@ -38,6 +42,8 @@ namespace i2c
             volatile uint64_t completion_time_us = 0;
             uint64_t submitted_us = 0;
             bool pending = false;
+            bool encoder_pointer = false;
+            uint16_t address = DEFAULT_ADDRESS;
         };
 
         context left;
@@ -96,6 +102,8 @@ namespace i2c
             uint32_t notify_bit)
         {
             ctx.notify_bit = notify_bit;
+            ctx.encoder_pointer = false;
+            ctx.address = DEFAULT_ADDRESS;
 
             i2c_master_bus_config_t bus_config{};
             bus_config.i2c_port = port;
@@ -213,6 +221,7 @@ namespace i2c
                 right.dev,
                 address,
                 -1));
+        right.address = address;
     }
 
     /**
@@ -231,6 +240,14 @@ namespace i2c
 
         // 超时由 sensor::poll() 统一检测与恢复
         // 不能在这里等待事务完成
+        const bool encoder = ctx.address == DEFAULT_ADDRESS;
+        if(encoder && *reg == 0x0C && ctx.encoder_pointer &&
+           __atomic_load_n(&retained_pointer, __ATOMIC_RELAXED))
+        {
+            i2c_master_receive(ctx.dev, data, size, 0);
+            return;
+        }
+        if(encoder) ctx.encoder_pointer = *reg == 0x0C;
         i2c_master_transmit_receive(
             ctx.dev,
             reg,
@@ -707,47 +724,6 @@ namespace mpu6050
             }
 
             /**
-             * @brief 按状态变换矩阵传播误差协方差
-             *
-             * @param[in] f 六状态变换矩阵
-             */
-            void transform_covariance(const float f[6][6])
-            {
-                float temp[6][6] = {};
-                float next[6][6] = {};
-
-                for(uint8_t i = 0; i < 6; ++i)
-                {
-                    for(uint8_t j = 0; j < 6; ++j)
-                    {
-                        for(uint8_t k = 0; k < 6; ++k)
-                        {
-                            temp[i][j] += f[i][k] * covariance[k][j];
-                        }
-                    }
-                }
-
-                for(uint8_t i = 0; i < 6; ++i)
-                {
-                    for(uint8_t j = 0; j < 6; ++j)
-                    {
-                        for(uint8_t k = 0; k < 6; ++k)
-                        {
-                            next[i][j] += temp[i][k] * f[j][k];
-                        }
-                    }
-                }
-
-                for(uint8_t i = 0; i < 6; ++i)
-                {
-                    for(uint8_t j = 0; j < 6; ++j)
-                    {
-                        covariance[i][j] = next[i][j];
-                    }
-                }
-            }
-
-            /**
              * @brief 根据重力方向观测执行 ESKF 卡尔曼修正
              *
              * @param[in] h 三维观测雅可比矩阵
@@ -773,7 +749,7 @@ namespace mpu6050
                 {
                     for(uint8_t j = 0; j < 3; ++j)
                     {
-                        for(uint8_t k = 0; k < 6; ++k)
+                        for(uint8_t k = 0; k < 2; ++k)
                         {
                             ph[i][j] += covariance[i][k] * h[j][k];
                         }
@@ -784,7 +760,7 @@ namespace mpu6050
                 {
                     for(uint8_t j = 0; j < 3; ++j)
                     {
-                        for(uint8_t k = 0; k < 6; ++k)
+                        for(uint8_t k = 0; k < 2; ++k)
                         {
                             s[i][j] += h[i][k] * ph[k][j];
                         }
@@ -889,58 +865,7 @@ namespace mpu6050
                     }
                 }
 
-                // Joseph 协方差修正
-                float a[6][6] = {};
-                float ap[6][6] = {};
-                float next[6][6] = {};
-
-                for(uint8_t i = 0; i < 6; ++i)
-                {
-                    for(uint8_t j = 0; j < 6; ++j)
-                    {
-                        a[i][j] = i == j ? 1.0f : 0.0f;
-
-                        for(uint8_t k = 0; k < 3; ++k)
-                        {
-                            a[i][j] -= gain[i][k] * h[k][j];
-                        }
-                    }
-                }
-
-                for(uint8_t i = 0; i < 6; ++i)
-                {
-                    for(uint8_t j = 0; j < 6; ++j)
-                    {
-                        for(uint8_t k = 0; k < 6; ++k)
-                        {
-                            ap[i][j] += a[i][k] * covariance[k][j];
-                        }
-                    }
-                }
-
-                for(uint8_t i = 0; i < 6; ++i)
-                {
-                    for(uint8_t j = 0; j < 6; ++j)
-                    {
-                        for(uint8_t k = 0; k < 6; ++k)
-                        {
-                            next[i][j] += ap[i][k] * a[j][k];
-                        }
-
-                        for(uint8_t k = 0; k < 3; ++k)
-                        {
-                            next[i][j] += variance * gain[i][k] * gain[j][k];
-                        }
-                    }
-                }
-
-                for(uint8_t i = 0; i < 6; ++i)
-                {
-                    for(uint8_t j = 0; j < 6; ++j)
-                    {
-                        covariance[i][j] = 0.5f * (next[i][j] + next[j][i]);
-                    }
-                }
+                attitude_covariance::joseph(covariance, gain, ph, s);
 
                 float dq[4];
                 rotation(dx, dq);
@@ -953,21 +878,12 @@ namespace mpu6050
                 }
 
                 // 修正后的误差坐标重置
-                float j[6][6] = {};
-
-                for(uint8_t i = 0; i < 6; ++i)
-                {
-                    j[i][i] = 1.0f;
-                }
-
-                j[0][1] -= 0.5f * dx[2];
-                j[0][2] += 0.5f * dx[1];
-                j[1][0] += 0.5f * dx[2];
-                j[1][2] -= 0.5f * dx[0];
-                j[2][0] -= 0.5f * dx[1];
-                j[2][1] += 0.5f * dx[0];
-
-                transform_covariance(j);
+                const float reset[3][3] = {
+                    {0.0f, -0.5f*dx[2], 0.5f*dx[1]},
+                    {0.5f*dx[2], 0.0f, -0.5f*dx[0]},
+                    {-0.5f*dx[1], 0.5f*dx[0], 0.0f}
+                };
+                attitude_covariance::transform(covariance, reset, 0);
                 return true;
             }
 
@@ -1003,24 +919,11 @@ namespace mpu6050
                 multiply(q, dq, q);
                 normalize();
 
-                float f[6][6] = {};
-                float r[3][3];
+                float r[3][3], propagation[3][3];
                 matrix(r);
-
-                for(uint8_t i = 0; i < 6; ++i)
-                {
-                    f[i][i] = 1.0f;
-                }
-
-                for(uint8_t i = 0; i < 3; ++i)
-                {
-                    for(uint8_t j = 0; j < 3; ++j)
-                    {
-                        f[i][j + 3] = -r[i][j] * dt;
-                    }
-                }
-
-                transform_covariance(f);
+                for(unsigned i=0;i<3;++i) for(unsigned j=0;j<3;++j)
+                    propagation[i][j]=-r[i][j]*dt;
+                attitude_covariance::transform(covariance, propagation, 3);
 
                 for(uint8_t i = 0; i < 3; ++i)
                 {
@@ -1474,6 +1377,8 @@ namespace sensor
          */
         void handle_left_encoder()
         {
+            timing::record(timing::XFER_L, i2c::left.completion_time_us-i2c::left.submitted_us);
+            timing::record(timing::GAP_L, i2c::left.completion_time_us-as5600::left.last_time_us);
             i2c::left.pending = false;
             publish_left(as5600::process(as5600::left, i2c::left.completion_time_us));
             as5600::start_left_read();
@@ -1487,6 +1392,8 @@ namespace sensor
             i2c::right.pending = false;
 
             const uint64_t now_us = i2c::right.completion_time_us;
+            timing::record(timing::XFER_R, now_us-i2c::right.submitted_us);
+            timing::record(timing::GAP_R, now_us-as5600::right.last_time_us);
             publish_right(as5600::process(as5600::right, now_us));
 
             // 到达 IMU 采样时刻时，暂时切换到 MPU6050
@@ -1515,16 +1422,14 @@ namespace sensor
         {
             i2c::right.pending = false;
 
-            imu_data data{};
-            if(mpu6050::process(i2c::right.completion_time_us, data))
-            {
-                publish_imu(data);
-            }
-
-            // MPU 完成后立即切回 AS5600
+            const uint64_t imu_time = i2c::right.completion_time_us;
+            // Buffers are distinct: start the next encoder transfer before conversion/notification.
             i2c::set_right_address(as5600::ADDRESS);
             right_reading_imu = false;
             as5600::start_right_read();
+            imu_data data{};
+            if(mpu6050::process(imu_time, data))
+                publish_imu(data);
         }
 
         /**
@@ -1582,6 +1487,24 @@ namespace sensor
 
         i2c::init(owner_task);
         mpu6050::init();
+        for(unsigned i=0;i<2;++i)
+        {
+            auto &ctx=i==0 ? i2c::left : i2c::right;
+            uint8_t reg=0x07, config[2]={};
+            i2c::read(ctx, &reg, config, 2);
+            uint32_t notification=0;
+            xTaskNotifyWait(0, UINT32_MAX, &notification, pdMS_TO_TICKS(20));
+            const uint8_t before=config[0];
+            // SF=11: 2x filter, volatile configuration only (no OTP burn).
+            uint8_t command[2]={0x07, static_cast<uint8_t>(config[0] | 0x03)};
+            ESP_ERROR_CHECK(i2c_master_transmit(ctx.dev,command,2,20));
+            xTaskNotifyWait(0, UINT32_MAX, &notification, pdMS_TO_TICKS(20));
+            i2c::read(ctx,&reg,config,2);
+            xTaskNotifyWait(0, UINT32_MAX, &notification, pdMS_TO_TICKS(20));
+            printf("ENCODER_CONFIG %u 0x%02x -> 0x%02x%02x\n",i,before,config[0],config[1]);
+            if((config[0] & 0x03) != 0x03) return false;
+            ctx.pending=false;
+        }
 
         next_imu_time_us =
             sys_time::get_us_tick() + MPU_PERIOD_US;
@@ -1632,6 +1555,11 @@ namespace sensor
     }
 
     // 由拥有编码器状态的 FOC 任务调用。
+    void use_retained_pointer(bool enabled)
+    {
+        __atomic_store_n(&i2c::retained_pointer, enabled ? 1U : 0U, __ATOMIC_RELEASE);
+    }
+
     void set_motor_current(uint32_t index, float encoder_signed_iq_A)
     {
         auto &encoder = index == 0 ? as5600::left : as5600::right;

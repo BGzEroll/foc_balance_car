@@ -33,6 +33,7 @@ namespace sensor
     };
 
     bool init();
+    void use_retained_pointer(bool enabled);
     void poll(uint32_t notifications, bool allow_recovery = true);
     // 仅供 sensor 所属任务调用。
     void set_motor_current(uint32_t index, float encoder_signed_iq_A);

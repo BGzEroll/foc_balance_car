@@ -1,0 +1,53 @@
+[1/10] Performing build step for 'bootloader'
+[1/1] cd /home/bgzerol/.codex/worktrees/foc-400hz-pid/foc_balance_car/esp32/balance_car/build/bootloader && /home/bgzerol/.espressif/tools/python_env/idf6.1_py3.13_env/bin/python /home/bgzerol/.espressif/v6.1.1/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 bootloader 0x0 /home/bgzerol/.codex/worktrees/foc-400hz-pid/foc_balance_car/esp32/balance_car/build/bootloader/bootloader.bin
+Bootloader binary size 0x50b0 bytes. 0x2f50 bytes (37%) free.
+[2/10] No install step for 'bootloader'
+[3/10] Completed 'bootloader'
+[4/10] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/__/user_lib/console.cpp.obj
+[5/10] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/__/user_lib/hw/motor.cpp.obj
+[6/10] Linking C static library esp-idf/main/libmain.a
+[7/10] Generating esp-idf/esp_system/ld/sections.ld
+NOTE: /home/bgzerol/.espressif/v6.1.1/esp-idf/components/bootloader/Kconfig.projbuild:383: Deprecation notice: hex literal '0' without '0x' prefix detected. In the next major version, hex literals will be required to have a '0x' prefix.
+NOTE: /home/bgzerol/.espressif/v6.1.1/esp-idf/components/bootloader/Kconfig.projbuild:423: Deprecation notice: hex literal '0' without '0x' prefix detected. In the next major version, hex literals will be required to have a '0x' prefix.
+NOTE: /home/bgzerol/.espressif/v6.1.1/esp-idf/components/bt/common/Kconfig.in:180: Deprecation notice: hex literal '0' without '0x' prefix detected. In the next major version, hex literals will be required to have a '0x' prefix.
+NOTE: /home/bgzerol/.espressif/v6.1.1/esp-idf/components/bt/host/bluedroid/Kconfig.in:75: Choice symbol BT_ENC_KEY_SIZE_CTRL_STD (member of BT_ENC_KEY_SIZE_CTRL_ENABLED choice) is defined with a warning, which has no effect for choice symbols.
+NOTE: /home/bgzerol/.espressif/v6.1.1/esp-idf/components/bt/host/bluedroid/Kconfig.in:81: Choice symbol BT_ENC_KEY_SIZE_CTRL_VSC (member of BT_ENC_KEY_SIZE_CTRL_ENABLED choice) is defined with a warning, which has no effect for choice symbols.
+NOTE: /home/bgzerol/.espressif/v6.1.1/esp-idf/components/bt/host/bluedroid/Kconfig.in:88: Choice symbol BT_ENC_KEY_SIZE_CTRL_NONE (member of BT_ENC_KEY_SIZE_CTRL_ENABLED choice) is defined with a warning, which has no effect for choice symbols.
+NOTE: /home/bgzerol/.espressif/v6.1.1/esp-idf/components/bt/host/nimble/Kconfig.in:1124: Deprecation notice: hex literal '0' without '0x' prefix detected. In the next major version, hex literals will be required to have a '0x' prefix.
+NOTE: /home/bgzerol/.espressif/v6.1.1/esp-idf/components/bt/controller/esp32c3/Kconfig.in:649: Deprecation notice: hex literal '0' without '0x' prefix detected. In the next major version, hex literals will be required to have a '0x' prefix.
+NOTE: /home/bgzerol/.espressif/v6.1.1/esp-idf/components/esp_hw_support/./lowpower/port/esp32p4/Kconfig.p4_rev3_mspi_workaround:6: Deprecation notice: hex literal '0' without '0x' prefix detected. In the next major version, hex literals will be required to have a '0x' prefix.
+NOTE: /home/bgzerol/.espressif/v6.1.1/esp-idf/components/esp_mm/Kconfig:20: Deprecation notice: hex literal '0' without '0x' prefix detected. In the next major version, hex literals will be required to have a '0x' prefix.
+NOTE: /home/bgzerol/.espressif/v6.1.1/esp-idf/components/esp_system/./port/soc/esp32s3/Kconfig.memory:21: Deprecation notice: hex literal '0' without '0x' prefix detected. In the next major version, hex literals will be required to have a '0x' prefix.
+NOTE: /home/bgzerol/.espressif/v6.1.1/esp-idf/components/openthread/Kconfig:106: Deprecation notice: hex literal '0' without '0x' prefix detected. In the next major version, hex literals will be required to have a '0x' prefix.
+Default value for BT_ENABLED in sdkconfig is y but it is n according to Kconfig.
+Using default value from sdkconfig (y).
+Default value for BT_NIMBLE_MAX_CONNECTIONS in sdkconfig is 1 but it is 3 according to Kconfig.
+Using default value from sdkconfig (1).
+Default value for ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1 in sdkconfig is n but it is y according to Kconfig.
+Using default value from sdkconfig (n).
+Default value for MBEDTLS_X509_TRUSTED_CERT_CALLBACK in sdkconfig is n but it is y according to Kconfig.
+Using default value from sdkconfig (n).
+Default value for MBEDTLS_CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY in sdkconfig is n but it is y according to Kconfig.
+Using default value from sdkconfig (n).
+Skipping linker fragment parsing, fragment files unchanged
+[8/10] Linking CXX executable balance_car.elf
+[9/10] Generating binary image from built executable
+esptool v5.6.0
+Creating ESP32-S3 image...
+Merged 3 ELF sections.
+Successfully created ESP32-S3 image.
+Generated /home/bgzerol/.codex/worktrees/foc-400hz-pid/foc_balance_car/esp32/balance_car/build/balance_car.bin
+[10/10] cd /home/bgzerol/.codex/worktrees/foc-400hz-pid/foc_balance_car/esp32/balance_car/build && /home/bgzerol/.espressif/tools/python_env/idf6.1_py3.13_env/bin/python /home/bgzerol/.espressif/v6.1.1/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 partition --type app /home/bgzerol/.codex/worktrees/foc-400hz-pid/foc_balance_car/esp32/balance_car/build/partition_table/partition-table.bin /home/bgzerol/.codex/worktrees/foc-400hz-pid/foc_balance_car/esp32/balance_car/build/balance_car.bin
+balance_car.bin binary size 0x92ce0 bytes. Smallest app partition is 0x100000 bytes. 0x6d320 bytes (43%) free.
+Executing action: all (aliases: build)
+Running ninja in directory /home/bgzerol/.codex/worktrees/foc-400hz-pid/foc_balance_car/esp32/balance_car/build
+Executing "ninja all"...
+
+Project build complete. To flash, run:
+ idf.py flash
+or
+ idf.py -p PORT flash
+or
+ python -m esptool --chip esp32s3 -b 460800 --before default-reset --after hard-reset write-flash --flash-mode dio --flash-size 2MB --flash-freq 80m 0x0 esp32/balance_car/build/bootloader/bootloader.bin 0x8000 esp32/balance_car/build/partition_table/partition-table.bin 0x10000 esp32/balance_car/build/balance_car.bin
+or from the "/home/bgzerol/.codex/worktrees/foc-400hz-pid/foc_balance_car/esp32/balance_car/build" directory
+ python -m esptool --chip esp32s3 -b 460800 --before default-reset --after hard-reset write-flash "@flash_args"

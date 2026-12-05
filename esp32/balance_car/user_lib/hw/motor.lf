@@ -3,6 +3,8 @@
 archive: libmain.a
 entries:
     motor (noflash)
+    sensor (noflash)
+    balance (noflash)
 
 [mapping:foc_current_math]
 archive: libc.a

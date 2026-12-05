@@ -1,4 +1,5 @@
 #include "balance.h"
+#include "timing.h"
 
 #include "hw/motor.h"
 #include "hw/gamepad.h"
@@ -46,6 +47,7 @@ namespace balance
         status latest_status{};
         portMUX_TYPE status_lock = portMUX_INITIALIZER_UNLOCKED;
         reference requested_target{};
+        gains requested_gains{};
         struct jog_request
         {
             float forward_A = 0.0f;
@@ -184,7 +186,8 @@ namespace balance
                   PITCH_INTEGRAL_LIMIT) : 0.0f;
 
         const float yaw_delta = target.yaw_rad - measured.yaw_rad;
-        const float yaw_error = atan2f(sinf(yaw_delta), cosf(yaw_delta));
+        const float yaw_error = yaw_delta - 6.28318530718f *
+            floorf((yaw_delta + 3.14159265359f) / 6.28318530718f);
         const float yaw_integral = clamp(
             controller.yaw_integral + dt_s * yaw_error,
             YAW_INTEGRAL_LIMIT);
@@ -475,7 +478,7 @@ namespace balance
             session &control,
             const observation &measured,
             const gamepad::state &pad,
-            uint64_t now_us)
+            uint64_t now_us, float dt_s)
         {
             const float distance_m = control.controller.first_sample ? 0.0f :
                 measured.wheel_position_m - control.controller.position_origin_m;
@@ -535,11 +538,10 @@ namespace balance
                 }
             }
 
-            if(turn != 0.0f || control.target.yaw_rate_rad_s != 0.0f)
-            {
-                control.target.yaw_rad = measured.yaw_rad;
-                control.controller.yaw_integral = 0.0f;
-            }
+            // Integrate the requested heading, so rate control retains its position feedback.
+            const float heading = control.target.yaw_rad + turn * dt_s;
+            control.target.yaw_rad = heading - 6.28318530718f *
+                floorf((heading + 3.14159265359f) / 6.28318530718f);
 
             control.target.speed_m_s = speed;
             control.target.yaw_rate_rad_s = turn;
@@ -553,7 +555,7 @@ namespace balance
         void control_task(void *)
         {
             session control{};
-            const gains tuning{};
+            gains tuning{};
 
             while(true)
             {
@@ -637,6 +639,9 @@ namespace balance
 
                 control.previous_imu_us = sensors.imu.timestamp_us;
 
+                timing::record(timing::IMU_JITTER, dt_us>5000 ? dt_us-5000 : 5000-dt_us);
+                timing::record(timing::WAKE, now_us-sensors.imu.timestamp_us);
+                const uint32_t attitude_start=esp_timer_get_time();
                 const float wheel_angle_rad[2] =
                 {
                     FORWARD_SIGN[0] * foc.current[0].encoder_direction *
@@ -652,6 +657,10 @@ namespace balance
                     continue;
                 }
 
+                timing::record(timing::ATTITUDE, uint32_t(esp_timer_get_time())-attitude_start);
+                portENTER_CRITICAL(&status_lock);
+                tuning=requested_gains;
+                portEXIT_CRITICAL(&status_lock);
                 const float wheel_speed_rad_s[2] =
                 {
                     FORWARD_SIGN[0] * foc.current[0].encoder_direction *
@@ -734,11 +743,12 @@ namespace balance
 
                     if(control.active || arm(control, measured, pad, upright_cos, now_us))
                     {
-                        update_reference(control, measured, pad, now_us);
+                        update_reference(control, measured, pad, now_us, dt_s);
                         const uint64_t began_us = esp_timer_get_time();
                         command = update(
                             measured, control.target, control.limit, control.controller, dt_s, tuning);
                         calculate_us = esp_timer_get_time() - began_us;
+                        timing::record(timing::CONTROL, calculate_us);
 
                         if(!isfinite(command.current_A[0]) || !isfinite(command.current_A[1]))
                         {
@@ -871,8 +881,16 @@ namespace balance
     }
 
     /**
-     * @brief 获取最近一次控制状态快照
+     * @brief 更新下一控制周期使用的 PID 参数
      */
+    void set_gains(const gains &tuning)
+    {
+        portENTER_CRITICAL(&status_lock);
+        requested_gains=tuning;
+        portEXIT_CRITICAL(&status_lock);
+    }
+
+    /** @brief 获取最近一次控制状态快照 */
     void get_status(status &snapshot)
     {
         portENTER_CRITICAL(&status_lock);

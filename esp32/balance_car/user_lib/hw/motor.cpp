@@ -1,4 +1,6 @@
 #include "motor.h"
+#include "timing.h"
+#include "current_probe.h"
 
 #include "sensor.h"
 #include <math.h>
@@ -253,7 +255,9 @@ namespace pwm
 
         mailbox<sample> samples[2] = {};
         mailbox<command> commands[2] = {};
+        command last_consumed[2] = {};
 
+        uint32_t queued_sample[2] = {}, latched_sample[2] = {};
         uint32_t queued[6] =
         {
             NEUTRAL, NEUTRAL, NEUTRAL,
@@ -618,6 +622,11 @@ namespace pwm
     {
         const uint32_t now = now32();
         ++cycle;
+        for(unsigned i=0; i<2; ++i) {
+            if(queued_sample[i] && queued_sample[i]!=latched_sample[i])
+                timing::record(timing::LATCH_L+i, now-queued_sample[i]);
+            latched_sample[i]=queued_sample[i];
+        }
 
         for(uint32_t i = 0; i < 6; ++i)
         {
@@ -740,9 +749,11 @@ namespace pwm
         schedule_sample();
         command value[2]{};
 
-        if(!consume(commands[0], value[0]) || !consume(commands[1], value[1]))
+        for(unsigned i=0;i<2;++i)
         {
-            return false;
+            // A writer collision on one motor must not discard the other's new command.
+            if(consume(commands[i], value[i])) last_consumed[i]=value[i];
+            else value[i]=last_consumed[i];
         }
 
         const uint32_t active = __atomic_load_n(&mask, __ATOMIC_ACQUIRE);
@@ -799,6 +810,7 @@ namespace pwm
         {
             queued[i] = duty[i];
         }
+        for(unsigned i=0;i<2;++i) queued_sample[i]=value[i].sample_us;
 
         schedule_sample();
 
@@ -999,8 +1011,8 @@ namespace foc
         };
 
         // 左右电机分别按带轮实测整定，目标闭环带宽 400 Hz。
-        constexpr pi_gains D_GAINS[2] = {{0.043f, 170.0f}, {0.044f, 174.0f}};
-        constexpr pi_gains Q_GAINS[2] = {{0.0435f, 172.0f}, {0.045f, 179.0f}};
+        constexpr pi_gains D_GAINS[2] = {{0.037023f, 146.37f}, {0.038313f, 151.5105f}};
+        constexpr pi_gains Q_GAINS[2] = {{0.036975f, 146.20f}, {0.03735f, 148.57f}};
         // 一阶离散低通在每路 5 kHz 更新时的 -3 dB 频率为 1.8 kHz。
         constexpr float CURRENT_FILTER_RATE = 20389.584f;
         constexpr float DOB_GAIN = 0.25f;
@@ -1268,7 +1280,11 @@ namespace foc
 
         if(!aligning)
         {
-            float target_q = target.iq_A;
+            const float raw_beta=(measured_a+2.0f*measured_b)*INV_SQRT3;
+            const float probe=current_probe::sample(index,raw.timestamp_us,
+                measured_a*cs+raw_beta*sn,raw_beta*cs-measured_a*sn);
+            const float target_d=target.id_A+(current_probe::axis==0?probe:0);
+            float target_q = target.iq_A+(current_probe::axis==1?probe:0);
 
             if(target_q != 0.0f)
             {
@@ -1276,17 +1292,18 @@ namespace foc
                 const float compensation = fmaxf(-DOB_LIMIT_A,
                     fminf(DOB_LIMIT_A, -DOB_GAIN * disturbance));
                 target_q += compensation;
-                const float q_limit_squared = MAX_TARGET_A * MAX_TARGET_A - target.id_A * target.id_A;
+                const float q_limit_squared = MAX_TARGET_A * MAX_TARGET_A - target_d * target_d;
                 if(target_q * target_q > q_limit_squared)
                 {
                     target_q = copysignf(sqrtf(fmaxf(0.0f, q_limit_squared)), target_q);
                 }
             }
 
-            const float error_d = target.id_A - id;
+            current_probe::reference(index,target_d,target_q);
+            const float error_d = target_d - id;
             const float error_q = target_q - iq;
-            const pi_gains d = D_GAINS[index];
-            const pi_gains q = Q_GAINS[index];
+            const pi_gains d = {D_GAINS[index].kp*current_probe::d_scale[index], D_GAINS[index].ki*current_probe::d_scale[index]};
+            const pi_gains q = {Q_GAINS[index].kp*current_probe::q_scale[index], Q_GAINS[index].ki*current_probe::q_scale[index]};
             const float proportional_d = d.kp * error_d;
             const float proportional_q = q.kp * error_q;
             const float candidate_d = motors[index].integral_d + d.ki * dt * error_d;
@@ -1853,7 +1870,11 @@ namespace motor
                         break;
                     }
 
+                    const uint32_t compute_start = esp_timer_get_time();
+                    timing::record(timing::AGE_L+index, now64-encoder.timestamp_us);
+                    timing::record(timing::WAIT_L+index, compute_start-sample.timestamp_us);
                     process_sample(index, sample, encoder);
+                    timing::record(timing::EXEC_L+index, uint32_t(esp_timer_get_time())-compute_start);
                 }
 
                 if(running)

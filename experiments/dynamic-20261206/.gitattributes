@@ -1,0 +1,2 @@
+# Preserve captured logs and datasets byte-for-byte, including console whitespace.
+raw/* -text -whitespace

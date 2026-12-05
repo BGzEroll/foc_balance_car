@@ -11,6 +11,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "dynamic_test.h"
+
 namespace console
 {
     namespace
@@ -57,17 +59,20 @@ namespace console
         void receive(const char *line, trial &run, int64_t now,
                      const balance::status &b, const motor::foc_info &m)
         {
+            if(dynamic_test::receive(line,now,b)) return;
             if (!strcmp(line, "STATUS"))
             {
                 status(b, m);
             }
             else if (!strcmp(line, "STOP"))
             {
+                dynamic_test::run={};
                 stop(run, "stopped");
             }
             else if (!strcmp(line, "ABORT"))
             {
                 motor::emergency_stop();
+                dynamic_test::run={};
                 stop(run, "aborted");
             }
             else if (!strcmp(line, "START") || !strcmp(line, "LIFT"))
@@ -240,6 +245,7 @@ namespace console
                     }
                 }
                 advance(run, now, b, m);
+                dynamic_test::advance(now,b,m);
                 vTaskDelayUntil(&tick, pdMS_TO_TICKS(20));
             }
         }

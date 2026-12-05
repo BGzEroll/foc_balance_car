@@ -33,19 +33,19 @@ namespace balance
 
     struct gains
     {
-        float velocity_kp = 0.82f;
+        float velocity_kp = 0.65f;
         float velocity_ki = 0.10f;
 
         float pitch_kp = 20.0f;
         float pitch_ki = 0.0f;
-        float pitch_kd = 2.10f;
+        float pitch_kd = 1.50f;
 
         float yaw_kp = 9.0f;
         float yaw_ki = 0.60f;
         float yaw_kd = 2.0f;
         float yaw_rate_ff = 0.35f;
 
-        float position_kp = 2.20f;
+        float position_kp = 1.60f;
         float pitch_trim_rad = -0.001564208089f;
     };
 
@@ -101,6 +101,7 @@ namespace balance
     bool jog(float forward_A, float yaw_A, uint32_t duration_ms);
     void stop();
     bool set_reference(const reference &target);
+    void set_gains(const gains &tuning);
     void get_status(status &snapshot);
 }
 

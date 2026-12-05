@@ -1,0 +1,19 @@
+             name              samples    seconds    speed_rmse    yaw_rmse    position_rmse    yaw_angle_rmse    pitch_peak_deg    saturated_fraction
+    _______________________    _______    _______    __________    ________    _____________    ______________    ______________    __________________
+
+    {'baseline-sine05.csv'}      851          17      0.072097     0.056995       0.02282          0.020262           9.3736                0         
+    {'baseline-step08.csv'}     1151          23      0.041431     0.049034      0.011108         0.0069825           8.2162                0         
+    {'baseline-step16.csv'}     1151          23      0.085533     0.060555      0.020472         0.0048498           13.665                0         
+    {'baseline-step24.csv'}     1151          23       0.11994     0.070451      0.027595         0.0044094            18.18                0         
+    {'baseline-yaw08.csv' }     1152      23.019      0.025394      0.11481      0.016988          0.018733           7.9412                0         
+
+     coefficients: [5¡Á2 double]
+    derivative_R2: [0.7089 0.2193]
+                A: [4¡Á4 double]
+                B: [4¡Á1 double]
+         baseline: [0.8200 20 2.1000 2.2000]
+    baseline_cost: 0.0061
+         proposed: [0.8454 34.9843 1.8873 2.2875]
+             cost: 0.0040
+      description: 'Continuous local grey-box least squares; closed-loop correlated data, validate candidate on hardware; no claim of unbiased plant identification.'
+

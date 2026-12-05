@@ -1,0 +1,7 @@
+             name              samples    seconds    speed_rmse    yaw_rmse    position_rmse    yaw_angle_rmse    pitch_peak_deg    saturated_fraction
+    _______________________    _______    _______    __________    ________    _____________    ______________    ______________    __________________
+
+    {'baseline-step08.csv'}     1151        23        0.041431     0.049034      0.011108         0.0069825           8.2162                0         
+    {'baseline-step16.csv'}     1151        23        0.085533     0.060555      0.020472         0.0048498           13.665                0         
+    {'baseline-step24.csv'}     1151        23         0.11994     0.070451      0.027595         0.0044094            18.18                0         
+
