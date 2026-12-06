@@ -1,4 +1,5 @@
 #include "gamepad.h"
+#include "controller/balance.h"
 
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -138,6 +139,7 @@ namespace gamepad
                 portENTER_CRITICAL(&lock);
                 latest.connected = true;
                 portEXIT_CRITICAL(&lock);
+                ESP_LOGI(TAG, "HID ready: RB=start, LB=stop");
                 return;
             }
 
@@ -310,11 +312,9 @@ namespace gamepad
                 discovering = false;
 
                 portENTER_CRITICAL(&lock);
-                latest.connected = false;
-                latest.forward = 0.0f;
-                latest.turn = 0.0f;
-                latest.neutral_seen = false;
+                latest = {};
                 portEXIT_CRITICAL(&lock);
+                ESP_LOGI(TAG, "disconnected");
                 break;
 
             case BLE_GAP_EVENT_NOTIFY_RX:
@@ -331,6 +331,8 @@ namespace gamepad
                     const float turn = -axis(data + 4);
 
                     portENTER_CRITICAL(&lock);
+                    const button_action action = shoulder_action(latest.buttons, data[13]);
+                    latest.buttons = data[13];
                     latest.received_us = esp_timer_get_time();
                     latest.forward = forward;
                     latest.turn = turn;
@@ -341,6 +343,21 @@ namespace gamepad
                     }
 
                     portEXIT_CRITICAL(&lock);
+
+                    if(action == button_action::STOP)
+                    {
+                        balance::stop();
+                        ESP_LOGI(TAG, "LB STOP");
+                    }
+                    else if(action == button_action::START)
+                    {
+                        balance::status control{};
+                        balance::get_status(control);
+                        const bool idle = !control.active && !control.recovering;
+                        const bool centered = forward == 0.0f && turn == 0.0f;
+                        const bool started = idle && centered && balance::start(true);
+                        ESP_LOGI(TAG, "RB %s", started ? "START" : "IGNORED");
+                    }
                 }
                 break;
             }
@@ -431,7 +448,7 @@ namespace gamepad
     bool init()
     {
         esp_log_level_set("NimBLE", ESP_LOG_WARN);
-        esp_log_level_set(TAG, ESP_LOG_WARN);
+        esp_log_level_set(TAG, ESP_LOG_INFO);
         ESP_ERROR_CHECK(nvs_flash_init());
         synced = xSemaphoreCreateBinary();
 

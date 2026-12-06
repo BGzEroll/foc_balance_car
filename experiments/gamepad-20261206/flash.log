@@ -1,0 +1,46 @@
+esptool v5.6.0
+Serial port /dev/ttyACM0:
+Connecting....
+Connected to ESP32-S3 on /dev/ttyACM0:
+Chip type:          ESP32-S3 (QFN56) (revision v0.2)
+Features:           Wi-Fi, BT 5 (LE), Dual Core + LP Core, 240MHz, Embedded Flash 8MB (GD)
+Crystal frequency:  40MHz
+MAC:                34:cd:b0:38:ac:90
+
+Uploading stub flasher...
+Running stub flasher...
+Stub flasher running.
+Changing baud rate to 460800...
+Changed.
+
+Configuring flash size...
+Flash will be erased from 0x00010000 to 0x000a3fff...
+Compressed 602192 bytes to 376423...
+Writing at 0x0001d052 ━                                4.4% 16.00kB/367.60kB [0s] 
+Writing at 0x00026fd1 ━━╸                              8.7% 32.00kB/367.60kB [0s] 
+Writing at 0x0003381d ━━━╸                            13.1% 48.00kB/367.60kB [1s] 
+Writing at 0x000391a3 ━━━━━                           17.4% 64.00kB/367.60kB [1s] 
+Writing at 0x0003e749 ━━━━━━╸                         21.8% 80.00kB/367.60kB [1s] 
+Writing at 0x00044442 ━━━━━━━╸                        26.1% 96.00kB/367.60kB [2s] 
+Writing at 0x00049b43 ━━━━━━━━━                       30.5% 112.00kB/367.60kB [2s] 
+Writing at 0x0004f158 ━━━━━━━━━━                      34.8% 128.00kB/367.60kB [3s] 
+Writing at 0x00054952 ━━━━━━━━━━━╸                    39.2% 144.00kB/367.60kB [3s] 
+Writing at 0x0005a0a5 ━━━━━━━━━━━━━                   43.5% 160.00kB/367.60kB [3s] 
+Writing at 0x0005f968 ━━━━━━━━━━━━━━                  47.9% 176.00kB/367.60kB [4s] 
+Writing at 0x000653b2 ━━━━━━━━━━━━━━━╸                52.2% 192.00kB/367.60kB [4s] 
+Writing at 0x0006ad58 ━━━━━━━━━━━━━━━━╸               56.6% 208.00kB/367.60kB [4s] 
+Writing at 0x00070c3c ━━━━━━━━━━━━━━━━━━              60.9% 224.00kB/367.60kB [5s] 
+Writing at 0x000765b5 ━━━━━━━━━━━━━━━━━━━╸            65.3% 240.00kB/367.60kB [5s] 
+Writing at 0x0007bd2f ━━━━━━━━━━━━━━━━━━━━╸           69.6% 256.00kB/367.60kB [6s] 
+Writing at 0x0008150b ━━━━━━━━━━━━━━━━━━━━━━          74.0% 272.00kB/367.60kB [6s] 
+Writing at 0x00087b4c ━━━━━━━━━━━━━━━━━━━━━━━╸        78.3% 288.00kB/367.60kB [6s] 
+Writing at 0x0008d058 ━━━━━━━━━━━━━━━━━━━━━━━━╸       82.7% 304.00kB/367.60kB [7s] 
+Writing at 0x00092857 ━━━━━━━━━━━━━━━━━━━━━━━━━━      87.1% 320.00kB/367.60kB [7s] 
+Writing at 0x00098862 ━━━━━━━━━━━━━━━━━━━━━━━━━━━     91.4% 336.00kB/367.60kB [7s] 
+Writing at 0x0009d856 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━╸   95.8% 352.00kB/367.60kB [8s] 
+Writing at 0x000a3050 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100.0% 367.60kB/367.60kB [8s] 
+Wrote 602192 bytes (376423 compressed) at 0x00010000 in 8.8 seconds (548.9 kbit/s).
+Verifying written data...
+Hash of data verified.
+
+Hard resetting via RTS pin...

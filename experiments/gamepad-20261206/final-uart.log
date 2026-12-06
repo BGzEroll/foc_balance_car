@@ -1,0 +1,86 @@
+1796519749.030404 ESP-ROM:esp32s3-20210327
+1796519749.043664 Build:Mar 27 2021
+1796519749.043712 rst:0x1 (POWERON),boot:0x1a (SPI_FAST_FLASH_BOOT)
+1796519749.043722 SPIWP:0xee
+1796519749.043730 mode:DIO, clock div:1
+1796519749.050487 load:0x3fce2820,len:0x14f0
+1796519749.050546 load:0x403c8700,len:0xda0
+1796519749.050560 load:0x403cb700,len:0x2f54
+1796519749.050572 entry 0x403c8908
+1796519749.062142 I (24) boot: ESP-IDF v6.0.2 2nd stage bootloader
+1796519749.062201 I (25) boot: compile time Oct 27 2026 13:51:52
+1796519749.074572 I (25) boot: Multicore bootloader
+1796519749.074615 I (25) boot: chip revision: v0.2
+1796519749.074646 I (28) boot: efuse block revision: v1.3
+1796519749.074657 I (31) boot.esp32s3: Boot SPI Speed : 80MHz
+1796519749.084494 I (35) boot.esp32s3: SPI Mode       : DIO
+1796519749.084545 I (39) boot.esp32s3: SPI Flash Size : 2MB
+1796519749.095552 I (43) boot: Enabling RNG early entropy source...
+1796519749.095583 I (47) boot: Partition Table:
+1796519749.095591 I (50) boot: ## Label            Usage          Type ST Offset   Length
+1796519749.106488 I (56) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+1796519749.118236 I (63) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+1796519749.118285 I (69) boot:  2 factory          factory app      00 00 00010000 00100000
+1796519749.118294 I (76) boot: End of partition table
+1796519749.124728 I (79) esp_image: segment 0: paddr=00010020 vaddr=3c060020 size=173bch ( 95164) map
+1796519749.137964 I (104) esp_image: segment 1: paddr=000273e4 vaddr=3fc9fc00 size=08c34h ( 35892) load
+1796519749.148052 I (112) esp_image: segment 2: paddr=00030020 vaddr=42000020 size=56720h (354080) map
+1796519749.215393 I (177) esp_image: segment 3: paddr=00086748 vaddr=3fca8834 size=00d04h (  3332) load
+1796519749.218277 I (178) esp_image: segment 4: paddr=00087454 vaddr=40374000 size=1bba0h (113568) load
+1796519749.240534 I (206) esp_image: segment 5: paddr=000a2ffc vaddr=50000000 size=00024h (    36) load
+1796519749.255635 I (219) boot: Loaded app from partition at offset 0x10000
+1796519749.255679 I (219) boot: Disabling RNG early entropy source...
+1796519749.258869 I (229) cpu_start: Multicore app
+1796519749.275836 I (238) cpu_start: GPIO 44 and 43 are used as console UART I/O pins
+1796519749.275864 I (239) cpu_start: Pro cpu start user code
+1796519749.287064 I (239) cpu_start: cpu freq: 240000000 Hz
+1796519749.287121 I (241) app_init: Application information:
+1796519749.287133 I (245) app_init: Project name:     balance_car
+1796519749.301118 I (249) app_init: App version:      v1.0.0-51-g0b798e6-dirty
+1796519749.301151 I (254) app_init: Compile time:     Dec  6 2026 10:12:41
+1796519749.309699 I (259) app_init: ELF file SHA256:  59df847a9...
+1796519749.309725 I (264) app_init: ESP-IDF:          v6.1.1
+1796519749.309730 I (267) efuse_init: Min chip rev:     v0.0
+1796519749.320991 I (271) efuse_init: Max chip rev:     v0.99
+1796519749.321037 I (275) efuse_init: Chip rev:         v0.2
+1796519749.332868 I (279) heap_init: Initializing. RAM available for dynamic allocation:
+1796519749.332896 I (285) heap_init: At 3FCB0BE0 len 00038B30 (226 KiB): RAM
+1796519749.342602 I (290) heap_init: At 3FCE9710 len 00005724 (21 KiB): RAM
+1796519749.342631 I (296) heap_init: At 3FCF0000 len 00008000 (32 KiB): DRAM
+1796519749.353687 I (301) heap_init: At 600FE000 len 00001FE8 (7 KiB): RTCRAM
+1796519749.353736 I (307) spi_flash: detected chip: gd
+1796519749.353752 I (309) spi_flash: flash io: dio
+1796519749.364914 W (312) spi_flash: Detected size(8192k) larger than the size in the binary image header(2048k). Using the size in the binary image header.
+1796519749.376070 I (325) sleep_gpio: Configure to isolate all GPIO pins in sleep state
+1796519749.376109 I (331) sleep_gpio: Enable automatic switching of GPIO sleep configuration
+1796519749.387261 I (337) coexist: coex firmware version: eec362d
+1796519749.387307 I (342) coexist: coexist rom version e7ae62f
+1796519749.387325 I (346) main_task: Started on CPU0
+1796519749.389865 I (356) main_task: Calling app_main()
+1796519749.402884 I (365) BLE_INIT: BT controller compile version [51d9dfd]
+1796519749.402944 I (365) BLE_INIT: Using main XTAL as clock source
+1796519749.415412 I (365) BLE_INIT: Feature Config, ADV:1, BLE_50:1, DTM:1, SCAN:1, CCA:0, SMP:1, CONNECT:1
+1796519749.415478 I (372) BLE_INIT: Bluetooth MAC: 34:cd:b0:38:ac:92
+1796519749.419667 I (377) phy_init: phy_version 712,87e8c20e,Apr 13 2026,18:51:10
+1796519749.461537 E (424) NimBLE: ble_store_config_write_local_irk rc=27
+1796519749.461601 E (424) NimBLE: ble_store_util_status_rr rc=17
+1796519749.464607 W (424) NimBLE: Failed to persist local IRK (rc=17)
+1796519749.624134 W (564) i2c.master: Please note i2c asynchronous is only used for specific scenario currently. It's experimental for other users because user cannot get bus error from API. And It's not compatible with ``i2c_master_probe``. If user makes sure there won't be any error on bus and tested with no problem, this message can be ignored.
+1796519749.657573 W (582) i2c.master: Please note i2c asynchronous is only used for specific scenario currently. It's experimental for other users because user cannot get bus error from API. And It's not compatible with ``i2c_master_probe``. If user makes sure there won't be any error on bus and tested with no problem, this message can be ignored.
+1796519749.657658 ENCODER_CONFIG 0 0x03 -> 0x0300
+1796519749.657679 ENCODER_CONFIG 1 0x03 -> 0x0300
+1796519749.657690 I (624) main_task: Returned from app_main()
+1796519753.225202 I (4194) gamepad: HID ready: RB=start, LB=stop
+1796519756.760434 HOST PAD
+1796519756.764874 HOST STATUS
+1796519756.781688 PAD connected=1 age_ms=2 forward=-0.000 turn=-0.000 buttons=00 neutral=1
+1796519756.784617 STATUS 0 0 0 7.989 0.00000 0.00000 0.00000 255 0 0 0.00000 0.00000 0.00000 0.00000
+1796519765.440984 HOST PAD
+1796519765.445096 HOST STATUS
+1796519765.457709 PAD connected=1 age_ms=4 forward=-0.000 turn=-0.000 buttons=00 neutral=1
+1796519765.478160 STATUS 0 0 0 7.974 0.00000 0.00000 0.00000 255 0 0 0.00000 0.00000 0.00000 0.00000
+1796519775.978928 HOST STATUS
+1796519775.986443 HOST PAD
+1796519776.002859 STATUS 1 0 0 8.022 1.05928 -0.00229 0.18587 255 0 0 -0.37583 0.09817 1.82390 1.79783
+1796519776.005598 PAD connected=1 age_ms=1 forward=-0.000 turn=-0.000 buttons=00 neutral=1
+1796519788.067191 I (39039) gamepad: RB START

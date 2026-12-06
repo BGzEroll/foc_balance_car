@@ -1,5 +1,6 @@
 #include "controller/balance.h"
 #include "hw/motor.h"
+#include "hw/gamepad.h"
 
 #include <cmath>
 #include <cstdio>
@@ -63,6 +64,14 @@ namespace console
             if (!strcmp(line, "STATUS"))
             {
                 status(b, m);
+            }
+            else if (!strcmp(line, "PAD"))
+            {
+                gamepad::state pad{};
+                gamepad::get_state(pad);
+                printf("PAD connected=%d age_ms=%lld forward=%.3f turn=%.3f buttons=%02x neutral=%d\n",
+                    pad.connected, pad.received_us ? (esp_timer_get_time() - static_cast<int64_t>(pad.received_us)) / 1000 : -1LL,
+                    pad.forward, pad.turn, unsigned(pad.buttons), pad.neutral_seen);
             }
             else if (!strcmp(line, "STOP"))
             {
