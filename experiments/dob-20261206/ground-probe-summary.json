@@ -1,0 +1,26 @@
+[
+  {
+    "name": "floor-static-dob.csv",
+    "samples": 3212,
+    "seconds": 0.449898,
+    "compensation_rms_A": 0.02040739097726767,
+    "compensation_peak_A": 0.02543875,
+    "limited_fraction": 0.0
+  },
+  {
+    "name": "floor-step16-dob.csv",
+    "samples": 3192,
+    "seconds": 0.449989,
+    "compensation_rms_A": 0.07552008399381141,
+    "compensation_peak_A": 0.23512725,
+    "limited_fraction": 0.0
+  },
+  {
+    "name": "floor-yaw08-dob.csv",
+    "samples": 2825,
+    "seconds": 0.449939,
+    "compensation_rms_A": 0.1076635069887955,
+    "compensation_peak_A": 0.23658975,
+    "limited_fraction": 0.0
+  }
+]

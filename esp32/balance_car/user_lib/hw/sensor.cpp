@@ -1,6 +1,7 @@
 #include "sensor.h"
 #include "timing.h"
 #include "motor_observer.h"
+#include "dob_probe.h"
 #include "attitude_covariance.h"
 
 #include "sys_time.h"
@@ -83,6 +84,13 @@ namespace i2c
             return task_woken == pdTRUE;
         }
 
+        void enable_async(context &ctx)
+        {
+            i2c_master_event_callbacks_t callbacks{};
+            callbacks.on_trans_done = done_callback;
+            ESP_ERROR_CHECK(i2c_master_register_event_callbacks(ctx.dev,&callbacks,&ctx));
+        }
+
         /**
          * @brief 初始化 I2C 总线
          *
@@ -99,7 +107,8 @@ namespace i2c
             gpio_num_t sda,
             gpio_num_t scl,
             uint32_t frequency,
-            uint32_t notify_bit)
+            uint32_t notify_bit,
+            bool asynchronous = true)
         {
             ctx.notify_bit = notify_bit;
             ctx.encoder_pointer = false;
@@ -111,7 +120,7 @@ namespace i2c
             bus_config.scl_io_num = scl;
             bus_config.clk_source = I2C_CLK_SRC_DEFAULT;
             bus_config.glitch_ignore_cnt = 7;
-            bus_config.trans_queue_depth = 1;
+            bus_config.trans_queue_depth = asynchronous ? 1 : 0;
 
             ESP_ERROR_CHECK(
                 i2c_new_master_bus(
@@ -129,14 +138,7 @@ namespace i2c
                     &dev_config,
                     &ctx.dev));
 
-            i2c_master_event_callbacks_t callbacks{};
-            callbacks.on_trans_done = done_callback;
-
-            ESP_ERROR_CHECK(
-                i2c_master_register_event_callbacks(
-                    ctx.dev,
-                    &callbacks,
-                    &ctx));
+            if(asynchronous) enable_async(ctx);
         }
     }
 
@@ -155,7 +157,7 @@ namespace i2c
             LEFT_SDA,
             LEFT_SCL,
             LEFT_FREQ_HZ,
-            LEFT_DONE);
+            LEFT_DONE, false);
 
         init_bus(
             right,
@@ -163,7 +165,7 @@ namespace i2c
             RIGHT_SDA,
             RIGHT_SCL,
             RIGHT_FREQ_HZ,
-            RIGHT_DONE);
+            RIGHT_DONE, false);
     }
 
     /**
@@ -268,33 +270,17 @@ namespace i2c
     void write_right_sync(uint8_t reg, uint8_t value)
     {
         uint8_t data[2] = {reg, value};
-
-        for(uint8_t attempt = 0; attempt < 3; ++attempt)
+        esp_err_t result=ESP_OK;
+        for(unsigned attempt=0;attempt<3;++attempt)
         {
-            ESP_ERROR_CHECK(
-                i2c_master_transmit(
-                    right.dev,
-                    data,
-                    sizeof(data),
-                    20));
-
-            uint32_t notification = 0;
-
-            if(xTaskNotifyWait(
-                    0,
-                    RIGHT_DONE,
-                    &notification,
-                    pdMS_TO_TICKS(20)) == pdTRUE &&
-                (notification & RIGHT_DONE))
-            {
-                return;
-            }
-
-            rebuild(right);
-            set_right_address(0x68);
+            result=i2c_master_transmit(right.dev,data,sizeof(data),20);
+            if(result==ESP_OK) return;
+            // Observed on cold startup: MPU can NACK before it is ready.
+            if(result!=ESP_ERR_INVALID_RESPONSE || attempt==2) break;
+            printf("IMU_CONFIG_RETRY 0x%02x 0x%x\n",reg,unsigned(result));
+            vTaskDelay(pdMS_TO_TICKS(10));
         }
-
-        ESP_ERROR_CHECK(ESP_ERR_TIMEOUT);
+        ESP_ERROR_CHECK(result);
     }
 }
 
@@ -313,7 +299,6 @@ namespace as5600
         constexpr float COUNT_TO_RAD = TWO_PI / static_cast<float>(RESOLUTION);
         // 以带轮台架辨识的 Kt/J 为两轮的标称值，单位 (rad/s²)/A。
         constexpr float ACCELERATION_PER_AMP = 440.0f;
-        constexpr float DOB_BANDWIDTH_RAD_S = 345.575192f;
 
         struct state
         {
@@ -382,7 +367,7 @@ namespace as5600
                     const float delta_rad = static_cast<float>(delta) * COUNT_TO_RAD;
 
                     encoder.observer.update(delta_rad, dt, encoder.acceleration_rad_s2,
-                                            DOB_BANDWIDTH_RAD_S);
+                                            encoder.observer.tracking_bandwidth_rad_s());
                 }
 
                 encoder.last_raw = raw;
@@ -395,6 +380,9 @@ namespace as5600
             data.angle_rad = static_cast<float>(encoder.turns) * TWO_PI +
                              data.single_turn_rad;
             data.speed_rad_s = encoder.observer.speed_rad_s;
+            dob_probe::capture(&encoder == &left ? 0U : 1U, now_us, data.angle_rad,
+                encoder.acceleration_rad_s2 / ACCELERATION_PER_AMP, data.speed_rad_s,
+                encoder.observer.disturbance_rad_s2 / ACCELERATION_PER_AMP);
 
             return data;
         }
@@ -1491,20 +1479,20 @@ namespace sensor
         {
             auto &ctx=i==0 ? i2c::left : i2c::right;
             uint8_t reg=0x07, config[2]={};
-            i2c::read(ctx, &reg, config, 2);
-            uint32_t notification=0;
-            xTaskNotifyWait(0, UINT32_MAX, &notification, pdMS_TO_TICKS(20));
+            ESP_ERROR_CHECK(i2c_master_transmit_receive(ctx.dev,&reg,1,config,2,20));
             const uint8_t before=config[0];
-            // SF=11: 2x filter, volatile configuration only (no OTP burn).
-            uint8_t command[2]={0x07, static_cast<uint8_t>(config[0] | 0x03)};
-            ESP_ERROR_CHECK(i2c_master_transmit(ctx.dev,command,2,20));
-            xTaskNotifyWait(0, UINT32_MAX, &notification, pdMS_TO_TICKS(20));
-            i2c::read(ctx,&reg,config,2);
-            xTaskNotifyWait(0, UINT32_MAX, &notification, pdMS_TO_TICKS(20));
+            // Fixed hardware: normal power, no hysteresis/fast-filter threshold, SF=11.
+            // Configure volatile CONF only; never burn OTP.
+            const uint8_t command[3]={0x07,0x03,0x00};
+            ESP_ERROR_CHECK(i2c_master_transmit(ctx.dev,command,sizeof(command),20));
+            ESP_ERROR_CHECK(i2c_master_transmit_receive(ctx.dev,&reg,1,config,2,20));
             printf("ENCODER_CONFIG %u 0x%02x -> 0x%02x%02x\n",i,before,config[0],config[1]);
-            if((config[0] & 0x03) != 0x03) return false;
+            if(config[0]!=0x03 || config[1]!=0x00) return false;
             ctx.pending=false;
         }
+        // Initialization is synchronous. Only runtime sampling uses callbacks.
+        i2c::rebuild(i2c::left);
+        i2c::rebuild(i2c::right);
 
         next_imu_time_us =
             sys_time::get_us_tick() + MPU_PERIOD_US;

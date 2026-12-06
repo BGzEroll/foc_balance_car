@@ -13,6 +13,7 @@
 #include "freertos/task.h"
 
 #include "dynamic_test.h"
+#include "dob_probe.h"
 
 namespace console
 {
@@ -60,6 +61,17 @@ namespace console
         void receive(const char *line, trial &run, int64_t now,
                      const balance::status &b, const motor::foc_info &m)
         {
+            if(!strncmp(line, "DOB ", 4))
+            {
+                unsigned index, mode; float amp;
+                if(sscanf(line+4, "%u %u %f", &index, &mode, &amp)==3 && index<2 && mode<=4 &&
+                   fabsf(amp)<=(mode>=3?.60f:.30f) && (mode==0 || (!b.active && !b.recovering)) &&
+                   m.ready && !m.fault.active && !current_probe::active &&
+                   dob_probe::start(index,mode,amp)) puts("DOB ARMED");
+                else puts("REJECTED");
+                return;
+            }
+            if(dob_probe::busy() && !strncmp(line,"CURRENT ",8)) {puts("REJECTED");return;}
             if(dynamic_test::receive(line,now,b)) return;
             if (!strcmp(line, "STATUS"))
             {
@@ -255,6 +267,7 @@ namespace console
                 }
                 advance(run, now, b, m);
                 dynamic_test::advance(now,b,m);
+                if(dynamic_test::run.kind<0) dob_probe::report();
                 vTaskDelayUntil(&tick, pdMS_TO_TICKS(20));
             }
         }

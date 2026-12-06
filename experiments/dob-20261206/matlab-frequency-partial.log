@@ -1,0 +1,2 @@
+MOTOR 0 inertia_gain=647.84266 restoring=-7427.56449 damping=4.17116 delay_us=-451.127 complex_rmse=25.797
+MOTOR 1 inertia_gain=639.80080 restoring=-11198.84419 damping=-5.65019 delay_us=-480.841 complex_rmse=39.706

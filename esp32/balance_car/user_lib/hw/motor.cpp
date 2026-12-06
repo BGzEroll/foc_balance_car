@@ -1,4 +1,5 @@
 #include "motor.h"
+#include "dob_probe.h"
 #include "timing.h"
 #include "current_probe.h"
 
@@ -1285,6 +1286,7 @@ namespace foc
                 measured_a*cs+raw_beta*sn,raw_beta*cs-measured_a*sn);
             const float target_d=target.id_A+(current_probe::axis==0?probe:0);
             float target_q = target.iq_A+(current_probe::axis==1?probe:0);
+            target_q += motors[index].direction * dob_probe::excitation(index, raw.timestamp_us);
 
             if(target_q != 0.0f)
             {

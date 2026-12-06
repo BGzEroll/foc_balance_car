@@ -1,0 +1,8 @@
+  包含以下字段的 2×1 struct 数组:
+
+    motor
+    coefficients
+    R2
+
+MOTOR 0 b=-40.4866 viscous=2.2517 coulomb=1.6461 bias=-0.3947 R2=0.0114
+MOTOR 1 b=64.5449 viscous=-1.1809 coulomb=-1.1167 bias=1.0539 R2=0.0085

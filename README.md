@@ -14,6 +14,8 @@ FreeCAD工程、分件实测质量和机械参数，以及MATLAB、ROS2、Gazebo
 
 串口 `PAD` 可查看连接、报文年龄、摇杆和按键；验证记录见 [手柄接入验证](experiments/gamepad-20261206/README.md)。
 
+DOB 按轮速连续调节 35–55 Hz 极点，保留名义加速度增益 440、补偿比例 0.25 和每轮 ±0.35 A 限幅；台架辨识、MATLAB 回放、落地静止及动态复测与参数取舍见 [DOB 优化记录](experiments/dob-20261206/README.md)。
+
 ## 获取模型
 
 本仓库使用Git LFS保存FreeCAD工程和仿真网格。先安装Git LFS，再克隆：

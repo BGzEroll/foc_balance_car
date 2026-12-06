@@ -1,0 +1,335 @@
+[
+  {
+    "name": "candidate-l-multi20.csv",
+    "samples": 3190,
+    "duration_us": 449852.0,
+    "speed_rms": 0.35375320436361024,
+    "disturbance_rms_A": 0.0611847690708454,
+    "disturbance_peak_A": 0.115347,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "candidate-l-pulse12.csv",
+    "samples": 3308,
+    "duration_us": 449891.0,
+    "speed_rms": 0.6475213308242685,
+    "disturbance_rms_A": 0.13946813532098482,
+    "disturbance_peak_A": 0.324843,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "candidate-l-pulse20.csv",
+    "samples": 3320,
+    "duration_us": 449959.0,
+    "speed_rms": 1.1098236299716069,
+    "disturbance_rms_A": 0.22740740092993927,
+    "disturbance_peak_A": 0.446292,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "candidate-l-static.csv",
+    "samples": 3304,
+    "duration_us": 449869.0,
+    "speed_rms": 0.016025472989024306,
+    "disturbance_rms_A": 0.0026791104813404633,
+    "disturbance_peak_A": 0.019197,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "candidate-r-multi20.csv",
+    "samples": 2817,
+    "duration_us": 449896.0,
+    "speed_rms": 0.4050925427228316,
+    "disturbance_rms_A": 0.05948089768369274,
+    "disturbance_peak_A": 0.112831,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "candidate-r-pulse12.csv",
+    "samples": 2873,
+    "duration_us": 449935.0,
+    "speed_rms": 1.7011305869835702,
+    "disturbance_rms_A": 0.15416212830692144,
+    "disturbance_peak_A": 0.367194,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "candidate-r-pulse20.csv",
+    "samples": 2870,
+    "duration_us": 449979.0,
+    "speed_rms": 1.1380608347049133,
+    "disturbance_rms_A": 0.20930723190047107,
+    "disturbance_peak_A": 0.403389,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "candidate-r-static.csv",
+    "samples": 2881,
+    "duration_us": 449995.0,
+    "speed_rms": 0.02542003104683145,
+    "disturbance_rms_A": 0.004327252417553152,
+    "disturbance_peak_A": 0.023934,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "checkedtones-l-tone25.csv",
+    "samples": 3229,
+    "duration_us": 449913.0,
+    "speed_rms": 1.220679450777079,
+    "disturbance_rms_A": 0.03718067786148273,
+    "disturbance_peak_A": 0.099756,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "original-l-multi20.csv",
+    "samples": 3189,
+    "duration_us": 449870.0,
+    "speed_rms": 0.3952783391627359,
+    "disturbance_rms_A": 0.06803667831798804,
+    "disturbance_peak_A": 0.14522,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "original-l-pulse12.csv",
+    "samples": 3322,
+    "duration_us": 449964.0,
+    "speed_rms": 0.6661778164265278,
+    "disturbance_rms_A": 0.14318635751150743,
+    "disturbance_peak_A": 0.372538,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "original-l-pulse20.csv",
+    "samples": 3322,
+    "duration_us": 449986.0,
+    "speed_rms": 1.1438451519831823,
+    "disturbance_rms_A": 0.2269443146658107,
+    "disturbance_peak_A": 0.432965,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "original-l-static.csv",
+    "samples": 3336,
+    "duration_us": 449963.0,
+    "speed_rms": 0.07940271752514094,
+    "disturbance_rms_A": 0.019559691802730195,
+    "disturbance_peak_A": 0.081622,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "original-r-multi20.csv",
+    "samples": 2824,
+    "duration_us": 449897.0,
+    "speed_rms": 0.413508711815313,
+    "disturbance_rms_A": 0.06246658066113375,
+    "disturbance_peak_A": 0.148944,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "original-r-pulse12.csv",
+    "samples": 2857,
+    "duration_us": 449991.0,
+    "speed_rms": 1.0529537110282836,
+    "disturbance_rms_A": 0.09103217382541073,
+    "disturbance_peak_A": 0.219042,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "original-r-pulse20.csv",
+    "samples": 2844,
+    "duration_us": 449998.0,
+    "speed_rms": 2.0255496842754868,
+    "disturbance_rms_A": 0.17841009409056052,
+    "disturbance_peak_A": 0.379676,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "original-r-static.csv",
+    "samples": 2849,
+    "duration_us": 449938.0,
+    "speed_rms": 0.03312737904531865,
+    "disturbance_rms_A": 0.008616115751528758,
+    "disturbance_peak_A": 0.051196,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "qualified-l-multi20.csv",
+    "samples": 3152,
+    "duration_us": 449860.0,
+    "speed_rms": 0.3322404134463026,
+    "disturbance_rms_A": 0.06015066051917349,
+    "disturbance_peak_A": 0.114602,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "qualified-l-pulse12.csv",
+    "samples": 3243,
+    "duration_us": 449946.0,
+    "speed_rms": 0.6118177234482128,
+    "disturbance_rms_A": 0.13664690667758628,
+    "disturbance_peak_A": 0.330304,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "qualified-l-pulse20.csv",
+    "samples": 3228,
+    "duration_us": 449999.0,
+    "speed_rms": 1.0445727225037713,
+    "disturbance_rms_A": 0.22663973698829773,
+    "disturbance_peak_A": 0.429957,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "qualified-l-static.csv",
+    "samples": 3264,
+    "duration_us": 449979.0,
+    "speed_rms": 0.031871827126124554,
+    "disturbance_rms_A": 0.005380257956649429,
+    "disturbance_peak_A": 0.034941,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "qualified-r-multi20.csv",
+    "samples": 2801,
+    "duration_us": 449995.0,
+    "speed_rms": 0.40417413496139093,
+    "disturbance_rms_A": 0.057571623328241395,
+    "disturbance_peak_A": 0.103894,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "qualified-r-pulse12.csv",
+    "samples": 2829,
+    "duration_us": 449840.0,
+    "speed_rms": 1.7114366355594812,
+    "disturbance_rms_A": 0.15618340744980846,
+    "disturbance_peak_A": 0.350612,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "qualified-r-pulse20.csv",
+    "samples": 2825,
+    "duration_us": 449988.0,
+    "speed_rms": 1.1469769091441282,
+    "disturbance_rms_A": 0.2105364851586209,
+    "disturbance_peak_A": 0.412633,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "qualified-r-static.csv",
+    "samples": 2806,
+    "duration_us": 449915.0,
+    "speed_rms": 0.05496724275531769,
+    "disturbance_rms_A": 0.009017619599125398,
+    "disturbance_peak_A": 0.041683,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "strongtones-l-tone25.csv",
+    "samples": 3211,
+    "duration_us": 449925.0,
+    "speed_rms": 1.2124379335751319,
+    "disturbance_rms_A": 0.034099843782461135,
+    "disturbance_peak_A": 0.105966,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "strongtones-l-tone40.csv",
+    "samples": 3239,
+    "duration_us": 449980.0,
+    "speed_rms": 0.9076712975464474,
+    "disturbance_rms_A": 0.05149720965190547,
+    "disturbance_peak_A": 0.168855,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "strongtones-r-tone25.csv",
+    "samples": 2854,
+    "duration_us": 449922.0,
+    "speed_rms": 1.4536026066878367,
+    "disturbance_rms_A": 0.09281440505389293,
+    "disturbance_peak_A": 0.316811,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "strongtones-r-tone40.csv",
+    "samples": 2845,
+    "duration_us": 449881.0,
+    "speed_rms": 0.8680908352754596,
+    "disturbance_rms_A": 0.04456364762232685,
+    "disturbance_peak_A": 0.144338,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "tones-l-tone25a.csv",
+    "samples": 3263,
+    "duration_us": 449952.0,
+    "speed_rms": 0.4552955530968693,
+    "disturbance_rms_A": 0.027896870882141718,
+    "disturbance_peak_A": 0.083895,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "tones-l-tone25b.csv",
+    "samples": 3264,
+    "duration_us": 449935.0,
+    "speed_rms": 0.6434521679306391,
+    "disturbance_rms_A": 0.028825516476407624,
+    "disturbance_peak_A": 0.088536,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "tones-l-tone40a.csv",
+    "samples": 3258,
+    "duration_us": 449920.0,
+    "speed_rms": 0.5080216912909443,
+    "disturbance_rms_A": 0.04086191246564001,
+    "disturbance_peak_A": 0.112369,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "tones-l-tone40b.csv",
+    "samples": 3261,
+    "duration_us": 449943.0,
+    "speed_rms": 0.5562429058851193,
+    "disturbance_rms_A": 0.052555749248169914,
+    "disturbance_peak_A": 0.121291,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "tones-r-tone25a.csv",
+    "samples": 2865,
+    "duration_us": 449954.0,
+    "speed_rms": 0.44122867733630816,
+    "disturbance_rms_A": 0.028899392103256507,
+    "disturbance_peak_A": 0.075333,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "tones-r-tone25b.csv",
+    "samples": 2842,
+    "duration_us": 449967.0,
+    "speed_rms": 0.6354013079544573,
+    "disturbance_rms_A": 0.028026102209668415,
+    "disturbance_peak_A": 0.084983,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "tones-r-tone40a.csv",
+    "samples": 2844,
+    "duration_us": 449875.0,
+    "speed_rms": 0.46504926764423604,
+    "disturbance_rms_A": 0.03590018801309526,
+    "disturbance_peak_A": 0.100195,
+    "compensation_clip_fraction": 0.0
+  },
+  {
+    "name": "tones-r-tone40b.csv",
+    "samples": 2850,
+    "duration_us": 449885.0,
+    "speed_rms": 0.4810941461898556,
+    "disturbance_rms_A": 0.03788699249100718,
+    "disturbance_peak_A": 0.112965,
+    "compensation_clip_fraction": 0.0
+  }
+]

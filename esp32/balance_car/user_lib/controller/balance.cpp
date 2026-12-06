@@ -3,6 +3,7 @@
 
 #include "hw/motor.h"
 #include "hw/gamepad.h"
+#include "dob_probe.h"
 #include "hw/sensor.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -811,6 +812,7 @@ namespace balance
      */
     bool start(bool from_support)
     {
+        if(dob_probe::busy()) return false;
         motor::foc_info foc{};
 
         if(!initialized || !motor::get_info(foc) || !foc.ready || foc.fault.active)
@@ -848,6 +850,7 @@ namespace balance
      */
     void stop()
     {
+        dob_probe::cancel();
         __atomic_store_n(&requested_action, action::STOP, __ATOMIC_RELEASE);
     }
 

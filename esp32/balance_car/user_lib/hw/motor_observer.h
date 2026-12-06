@@ -1,4 +1,5 @@
 #pragma once
+#include <math.h>
 
 namespace motor_observer
 {
@@ -7,6 +8,16 @@ namespace motor_observer
         float angle_error_rad = 0.0f;
         float speed_rad_s = 0.0f;
         float disturbance_rad_s2 = 0.0f;
+
+        float tracking_bandwidth_rad_s() const
+        {
+            // Quiet at rest; recover the measured dynamic response by 0.5 rad/s.
+            // Continuous scheduling keeps the observer states intact at reversals.
+            constexpr float QUIET_RAD_S = 219.911486f; // 35 Hz poles
+            constexpr float MOVING_RAD_S = 345.575192f; // 55 Hz poles
+            const float moving = fminf(fabsf(speed_rad_s) / 0.5f, 1.0f);
+            return QUIET_RAD_S + (MOVING_RAD_S - QUIET_RAD_S) * moving;
+        }
 
         void update(float delta_rad, float dt, float acceleration_rad_s2, float bandwidth_rad_s)
         {
