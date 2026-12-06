@@ -1,8 +1,14 @@
+if(CONFIG_BALANCE_DIAGNOSTICS)
+    set(BALANCE_CONSOLE "../user_lib/console.cpp")
+else()
+    set(BALANCE_CONSOLE "../user_lib/console_runtime.cpp")
+endif()
+
 idf_component_register(
     SRCS
         "main.c"
         "../user_lib/app.cpp"
-        "../user_lib/console.cpp"
+        ${BALANCE_CONSOLE}
         "../user_lib/controller/balance.cpp"
         "../user_lib/controller/balance_control.cpp"
         "../user_lib/hw/sensor.cpp"

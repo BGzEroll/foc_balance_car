@@ -258,7 +258,9 @@ namespace pwm
         mailbox<command> commands[2] = {};
         command last_consumed[2] = {};
 
+#if CONFIG_BALANCE_DIAGNOSTICS
         uint32_t queued_sample[2] = {}, latched_sample[2] = {};
+#endif
         uint32_t queued[6] =
         {
             NEUTRAL, NEUTRAL, NEUTRAL,
@@ -623,11 +625,13 @@ namespace pwm
     {
         const uint32_t now = now32();
         ++cycle;
+#if CONFIG_BALANCE_DIAGNOSTICS
         for(unsigned i=0; i<2; ++i) {
             if(queued_sample[i] && queued_sample[i]!=latched_sample[i])
                 timing::record(timing::LATCH_L+i, now-queued_sample[i]);
             latched_sample[i]=queued_sample[i];
         }
+#endif
 
         for(uint32_t i = 0; i < 6; ++i)
         {
@@ -811,7 +815,9 @@ namespace pwm
         {
             queued[i] = duty[i];
         }
+#if CONFIG_BALANCE_DIAGNOSTICS
         for(unsigned i=0;i<2;++i) queued_sample[i]=value[i].sample_us;
+#endif
 
         schedule_sample();
 
@@ -1304,8 +1310,12 @@ namespace foc
             current_probe::reference(index,target_d,target_q);
             const float error_d = target_d - id;
             const float error_q = target_q - iq;
+#if CONFIG_BALANCE_DIAGNOSTICS
             const pi_gains d = {D_GAINS[index].kp*current_probe::d_scale[index], D_GAINS[index].ki*current_probe::d_scale[index]};
             const pi_gains q = {Q_GAINS[index].kp*current_probe::q_scale[index], Q_GAINS[index].ki*current_probe::q_scale[index]};
+#else
+            const pi_gains &d=D_GAINS[index], &q=Q_GAINS[index];
+#endif
             const float proportional_d = d.kp * error_d;
             const float proportional_q = q.kp * error_q;
             const float candidate_d = motors[index].integral_d + d.ki * dt * error_d;
@@ -1344,6 +1354,7 @@ namespace motor
     {
         constexpr uint32_t ENCODER_TIMEOUT_US = 1500;
         constexpr uint32_t WAIT_TIMEOUT_US = 10000000;
+        constexpr uint32_t IMU_SETTLE_TIMEOUT_US = 60000000;
         constexpr uint32_t ALIGN_GAP_US = 2000000;
         constexpr uint32_t ALIGN_LOCK_US = 200000;
         constexpr uint32_t ALIGN_LOCK_TIMEOUT_US = 600000;
@@ -1504,7 +1515,8 @@ namespace motor
                     calibration.home_rad[1] = encoders[1].angle_rad;
                     begin_alignment(0, now64);
                 }
-                else if(now - calibration.boot_us > WAIT_TIMEOUT_US)
+                else if(now - calibration.boot_us >
+                        (bus_valid && !sensors.imu.timestamp_us ? IMU_SETTLE_TIMEOUT_US : WAIT_TIMEOUT_US))
                 {
                     pwm::trip(bus_valid ? fault_code::SENSOR_TIMEOUT
                                         : fault_code::BUS_VOLTAGE);
@@ -1872,11 +1884,17 @@ namespace motor
                         break;
                     }
 
+#if CONFIG_BALANCE_DIAGNOSTICS
                     const uint32_t compute_start = esp_timer_get_time();
+#endif
                     timing::record(timing::AGE_L+index, now64-encoder.timestamp_us);
+#if CONFIG_BALANCE_DIAGNOSTICS
                     timing::record(timing::WAIT_L+index, compute_start-sample.timestamp_us);
+#endif
                     process_sample(index, sample, encoder);
+#if CONFIG_BALANCE_DIAGNOSTICS
                     timing::record(timing::EXEC_L+index, uint32_t(esp_timer_get_time())-compute_start);
+#endif
                 }
 
                 if(running)

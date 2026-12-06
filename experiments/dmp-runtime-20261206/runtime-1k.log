@@ -1,0 +1,157 @@
+1796570942.342571 ESP-ROM:esp32s3-20210327
+1796570942.356680 Build:Mar 27 2021
+1796570942.356717 rst:0x1 (POWERON),boot:0x1a (SPI_FAST_FLASH_BOOT)
+1796570942.356726 SPIWP:0xee
+1796570942.356734 mode:DIO, clock div:1
+1796570942.363297 load:0x3fce2820,len:0x14f0
+1796570942.363328 load:0x403c8700,len:0xda0
+1796570942.363337 load:0x403cb700,len:0x2f54
+1796570942.363345 entry 0x403c8908
+1796570942.375092 I (24) boot: ESP-IDF v6.0.2 2nd stage bootloader
+1796570942.375146 I (25) boot: compile time Oct 27 2026 13:51:52
+1796570942.386256 I (25) boot: Multicore bootloader
+1796570942.386305 I (25) boot: chip revision: v0.2
+1796570942.386310 I (28) boot: efuse block revision: v1.3
+1796570942.386314 I (31) boot.esp32s3: Boot SPI Speed : 80MHz
+1796570942.397306 I (35) boot.esp32s3: SPI Mode       : DIO
+1796570942.397331 I (39) boot.esp32s3: SPI Flash Size : 2MB
+1796570942.408115 I (43) boot: Enabling RNG early entropy source...
+1796570942.408154 I (47) boot: Partition Table:
+1796570942.408164 I (50) boot: ## Label            Usage          Type ST Offset   Length
+1796570942.419174 I (56) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+1796570942.430453 I (63) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+1796570942.430499 I (69) boot:  2 factory          factory app      00 00 00010000 00100000
+1796570942.430523 I (76) boot: End of partition table
+1796570942.438299 I (79) esp_image: segment 0: paddr=00010020 vaddr=3c060020 size=16d54h ( 93524) map
+1796570942.450360 I (103) esp_image: segment 1: paddr=00026d7c vaddr=3fc9da00 size=0929ch ( 37532) load
+1796570942.459640 I (112) esp_image: segment 2: paddr=00030020 vaddr=42000020 size=554b0h (349360) map
+1796570942.526815 I (176) esp_image: segment 3: paddr=000854d8 vaddr=3fca6c9c size=01498h (  5272) load
+1796570942.530426 I (177) esp_image: segment 4: paddr=00086978 vaddr=40374000 size=199f0h (104944) load
+1796570942.550524 I (204) esp_image: segment 5: paddr=000a0370 vaddr=50000000 size=00024h (    36) load
+1796570942.565077 I (216) boot: Loaded app from partition at offset 0x10000
+1796570942.565119 I (216) boot: Disabling RNG early entropy source...
+1796570942.570600 I (226) cpu_start: Multicore app
+1796570942.585155 I (235) cpu_start: GPIO 44 and 43 are used as console UART I/O pins
+1796570942.585193 I (236) cpu_start: Pro cpu start user code
+1796570942.596474 I (236) cpu_start: cpu freq: 240000000 Hz
+1796570942.596540 I (237) app_init: Application information:
+1796570942.596570 I (241) app_init: Project name:     balance_car
+1796570942.607407 I (245) app_init: App version:      v1.0.0-58-g2199288-dirty
+1796570942.607451 I (251) app_init: Compile time:     Dec  7 2026 00:18:25
+1796570942.618379 I (256) app_init: ELF file SHA256:  cda12768e...
+1796570942.618415 I (260) app_init: ESP-IDF:          v6.1.1
+1796570942.618423 I (264) efuse_init: Min chip rev:     v0.0
+1796570942.630061 I (268) efuse_init: Max chip rev:     v0.99
+1796570942.630127 I (272) efuse_init: Chip rev:         v0.2
+1796570942.641329 I (276) heap_init: Initializing. RAM available for dynamic allocation:
+1796570942.641380 I (282) heap_init: At 3FCAB350 len 0003E3C0 (248 KiB): RAM
+1796570942.651932 I (287) heap_init: At 3FCE9710 len 00005724 (21 KiB): RAM
+1796570942.651983 I (292) heap_init: At 3FCF0000 len 00008000 (32 KiB): DRAM
+1796570942.664307 I (297) heap_init: At 600FE000 len 00001FE8 (7 KiB): RTCRAM
+1796570942.664352 I (304) spi_flash: detected chip: gd
+1796570942.664365 I (306) spi_flash: flash io: dio
+1796570942.674064 W (309) spi_flash: Detected size(8192k) larger than the size in the binary image header(2048k). Using the size in the binary image header.
+1796570942.685060 I (322) sleep_gpio: Configure to isolate all GPIO pins in sleep state
+1796570942.685107 I (328) sleep_gpio: Enable automatic switching of GPIO sleep configuration
+1796570942.699054 I (334) coexist: coex firmware version: eec362d
+1796570942.699105 I (338) coexist: coexist rom version e7ae62f
+1796570942.699114 I (343) main_task: Started on CPU0
+1796570942.699122 I (353) main_task: Calling app_main()
+1796570942.712498 I (362) BLE_INIT: BT controller compile version [51d9dfd]
+1796570942.712599 I (362) BLE_INIT: Using main XTAL as clock source
+1796570942.724051 I (363) BLE_INIT: Feature Config, ADV:1, BLE_50:1, DTM:1, SCAN:1, CCA:0, SMP:1, CONNECT:1
+1796570942.724084 I (369) BLE_INIT: Bluetooth MAC: 34:cd:b0:38:ac:92
+1796570942.729104 I (374) phy_init: phy_version 712,87e8c20e,Apr 13 2026,18:51:10
+1796570942.771828 E (421) NimBLE: ble_store_config_write_local_irk rc=27
+1796570942.771918 E (422) NimBLE: ble_store_util_status_rr rc=17
+1796570942.774976 W (422) NimBLE: Failed to persist local IRK (rc=17)
+1796570942.907096 IMU_CONFIG_RETRY 0x6b 0x108
+1796570943.378896 DMP_CONFIG hz=200 bytes=22 quaternion_calibrated_gyro=1 image=3062 warmup_ms=8000
+1796570943.390093 ESP_ERROR_CHECK failed: esp_err_t 0x108 (ESP_ERR_INVALID_RESPONSE) at 0x4038ab23
+1796570943.390149 file: "./user_lib/hw/sensor.cpp" line 757
+1796570943.390155 func: bool sensor::init()
+1796570943.394858 expression: i2c_master_transmit_receive(ctx.dev,&reg,1,config,2,20)
+1796570943.444971 abort() was called at PC 0x40383c87 on core 1
+1796570943.455535 Backtrace: 0x40383cc5:0x3fcbe500 0x40383c91:0x3fcbe520 0x403837be:0x3fcbe540 0x40383c87:0x3fcbe5b0 0x4038ab23:0x3fcbe5e0 0x4038922b:0x3fcbe610
+1796570943.455591 ELF file SHA256: cda12768e
+1796570943.455607 Rebooting...
+1796570943.472936 ESP-ROM:esp32s3-20210327
+1796570943.472982 Build:Mar 27 2021
+1796570943.472997 rst:0xc (RTC_SW_CPU_RST),boot:0x1a (SPI_FAST_FLASH_BOOT)
+1796570943.473011 Saved PC:0x40382222
+1796570943.483866 SPIWP:0xee
+1796570943.483910 mode:DIO, clock div:1
+1796570943.483925 load:0x3fce2820,len:0x14f0
+1796570943.483937 load:0x403c8700,len:0xda0
+1796570943.483949 load:0x403cb700,len:0x2f54
+1796570943.483961 entry 0x403c8908
+1796570943.495421 I (29) boot: ESP-IDF v6.0.2 2nd stage bootloader
+1796570943.495470 I (29) boot: compile time Oct 27 2026 13:51:52
+1796570943.507006 I (29) boot: Multicore bootloader
+1796570943.507075 I (29) boot: chip revision: v0.2
+1796570943.507092 I (32) boot: efuse block revision: v1.3
+1796570943.507105 I (36) boot.esp32s3: Boot SPI Speed : 80MHz
+1796570943.517957 I (40) boot.esp32s3: SPI Mode       : DIO
+1796570943.517997 I (43) boot.esp32s3: SPI Flash Size : 2MB
+1796570943.529148 I (47) boot: Enabling RNG early entropy source...
+1796570943.529192 I (52) boot: Partition Table:
+1796570943.529208 I (54) boot: ## Label            Usage          Type ST Offset   Length
+1796570943.543716 I (61) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+1796570943.551086 I (67) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+1796570943.551118 I (74) boot:  2 factory          factory app      00 00 00010000 00100000
+1796570943.551123 I (80) boot: End of partition table
+1796570943.557841 I (83) esp_image: segment 0: paddr=00010020 vaddr=3c060020 size=16d54h ( 93524) map
+1796570943.571535 I (108) esp_image: segment 1: paddr=00026d7c vaddr=3fc9da00 size=0929ch ( 37532) load
+1796570943.579932 I (116) esp_image: segment 2: paddr=00030020 vaddr=42000020 size=554b0h (349360) map
+1796570943.647527 I (181) esp_image: segment 3: paddr=000854d8 vaddr=3fca6c9c size=01498h (  5272) load
+1796570943.652020 I (182) esp_image: segment 4: paddr=00086978 vaddr=40374000 size=199f0h (104944) load
+1796570943.672366 I (209) esp_image: segment 5: paddr=000a0370 vaddr=50000000 size=00024h (    36) load
+1796570943.686494 I (221) boot: Loaded app from partition at offset 0x10000
+1796570943.686549 I (221) boot: Disabling RNG early entropy source...
+1796570943.689894 I (231) cpu_start: Multicore app
+1796570943.706538 I (240) cpu_start: GPIO 44 and 43 are used as console UART I/O pins
+1796570943.706576 I (241) cpu_start: Pro cpu start user code
+1796570943.718045 I (241) cpu_start: cpu freq: 240000000 Hz
+1796570943.718083 I (242) app_init: Application information:
+1796570943.718095 I (246) app_init: Project name:     balance_car
+1796570943.729169 I (250) app_init: App version:      v1.0.0-58-g2199288-dirty
+1796570943.729200 I (256) app_init: Compile time:     Dec  7 2026 00:18:25
+1796570943.740031 I (261) app_init: ELF file SHA256:  cda12768e...
+1796570943.740084 I (265) app_init: ESP-IDF:          v6.1.1
+1796570943.740090 I (269) efuse_init: Min chip rev:     v0.0
+1796570943.751112 I (273) efuse_init: Max chip rev:     v0.99
+1796570943.751168 I (277) efuse_init: Chip rev:         v0.2
+1796570943.762033 I (281) heap_init: Initializing. RAM available for dynamic allocation:
+1796570943.762083 I (287) heap_init: At 3FCAB350 len 0003E3C0 (248 KiB): RAM
+1796570943.773590 I (292) heap_init: At 3FCE9710 len 00005724 (21 KiB): RAM
+1796570943.773641 I (297) heap_init: At 3FCF0000 len 00008000 (32 KiB): DRAM
+1796570943.784473 I (302) heap_init: At 600FE000 len 00001FE8 (7 KiB): RTCRAM
+1796570943.784524 I (308) spi_flash: detected chip: gd
+1796570943.784531 I (311) spi_flash: flash io: dio
+1796570943.795397 W (314) spi_flash: Detected size(8192k) larger than the size in the binary image header(2048k). Using the size in the binary image header.
+1796570943.807611 I (327) sleep_gpio: Configure to isolate all GPIO pins in sleep state
+1796570943.807644 I (332) sleep_gpio: Enable automatic switching of GPIO sleep configuration
+1796570943.819414 I (339) coexist: coex firmware version: eec362d
+1796570943.819463 I (343) coexist: coexist rom version e7ae62f
+1796570943.819477 I (348) main_task: Started on CPU0
+1796570943.822140 I (358) main_task: Calling app_main()
+1796570943.833548 I (367) BLE_INIT: BT controller compile version [51d9dfd]
+1796570943.833603 I (367) BLE_INIT: Using main XTAL as clock source
+1796570943.846582 I (368) BLE_INIT: Feature Config, ADV:1, BLE_50:1, DTM:1, SCAN:1, CCA:0, SMP:1, CONNECT:1
+1796570943.846626 I (374) BLE_INIT: Bluetooth MAC: 34:cd:b0:38:ac:92
+1796570943.850740 I (379) phy_init: phy_version 712,87e8c20e,Apr 13 2026,18:51:10
+1796570943.897107 E (429) NimBLE: ble_store_config_write_local_irk rc=27
+1796570943.897147 E (429) NimBLE: ble_store_util_status_rr rc=17
+1796570943.898228 W (430) NimBLE: Failed to persist local IRK (rc=17)
+1796570944.492120 DMP_CONFIG hz=200 bytes=22 quaternion_calibrated_gyro=1 image=3062 warmup_ms=8000
+1796570944.492153 ENCODER_CONFIG 0 0x03 -> 0x0300
+1796570944.503167 ENCODER_CONFIG 1 0x03 -> 0x0300
+1796570944.525880 W (1028) i2c.master: Please note i2c asynchronous is only used for specific scenario currently. It's experimental for other users because user cannot get bus error from API. And It's not compatible with ``i2c_master_probe``. If user makes sure there won't be any error on bus and tested with no problem, this message can be ignored.
+1796570944.556023 W (1057) i2c.master: Please note i2c asynchronous is only used for specific scenario currently. It's experimental for other users because user cannot get bus error from API. And It's not compatible with ``i2c_master_probe``. If user makes sure there won't be any error on bus and tested with no problem, this message can be ignored.
+1796570944.556076 I (1087) main_task: Returned from app_main()
+1796570973.017166 HOST STATUS
+1796570973.021413 HOST IMU
+1796570973.036518 STATUS 1 0 0 7.944 -0.95562 -0.00008 -0.15531
+1796570973.036575 IMU 29263620 5694 1 0 0
+1796570981.944740 HOST DMP PROBE
+1796570981.949476 HOST TEST 0 0 1 1

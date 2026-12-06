@@ -4,6 +4,7 @@
 
 | 阶段 | 报告 | 代码基准 | 状态 |
 |---|---|---|---|
+| DMP 正式构建与 1 kHz LQI | [dmp-runtime-20261206](dmp-runtime-20261206/README.md) | `2199288` 后续测试 | FIFO 盲读、时序、台架及落地记录 |
 | 200 Hz DMP 四元数＋角速度 | [dmp-200hz-20261206](dmp-200hz-20261206/README.md) | `9a45bf7` 派生测试分支 | 200 Hz 输出已测；未降低 I²C 事务，落地未验收 |
 | 400 Hz 电流环与 PID 动态优化 | [dynamic-20261206](dynamic-20261206/README.md) | `0b798e6` | 历史基线，平衡控制已由 LQI 替换 |
 | Xbox RB 启动、LB 停机 | [gamepad-20261206](gamepad-20261206/README.md) | `6bbed1c` | 按键路径沿用 |

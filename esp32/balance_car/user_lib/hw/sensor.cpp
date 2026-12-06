@@ -170,6 +170,10 @@ namespace i2c
             RIGHT_SCL,
             RIGHT_FREQ_HZ,
             RIGHT_DONE, false);
+        // The MCU may reset mid-read while the sensors remain powered.
+        // Complete bus clear before the first addressed initialization transfer.
+        ESP_ERROR_CHECK(i2c_master_bus_reset(left.bus));
+        ESP_ERROR_CHECK(i2c_master_bus_reset(right.bus));
     }
 
     /**
@@ -424,17 +428,25 @@ namespace mpu6050
     {
         constexpr uint8_t REG_COUNT=0x72, REG_FIFO=0x74;
         constexpr unsigned PACKET_BYTES=22;
-        enum class stage { count, packet, reset };
+        enum class stage { count, packet, reset
+#if CONFIG_BALANCE_DIAGNOSTICS
+            , raw
+#endif
+        };
         stage reading=stage::count;
         uint8_t count_bytes[2]{}, fifo[44]{};
         unsigned packets=0;
+#if CONFIG_BALANCE_DIAGNOSTICS
+        bool raw_requested=false;
+        uint8_t raw_gyro[6];
+#endif
         uint64_t count_time=0, ready_after=0;
         sensor::imu_data measured{};
-        bool fifo_dirty=false;
+        bool fifo_dirty=false, ready=false;
+        uint64_t settled_since=0;
         // Attitude-task state: only resets the heading origin, not the running DMP.
         bool reset_heading=true;
         float heading_origin=0;
-        uint64_t last_attitude=0;
 
         void memory(uint16_t address, const uint8_t *data, size_t size)
         {
@@ -511,9 +523,26 @@ namespace mpu6050
         i2c::read(i2c::right,&REG_COUNT,count_bytes,sizeof(count_bytes));
     }
 
+#if CONFIG_BALANCE_DIAGNOSTICS
+    bool raw_pending() {return raw_requested;}
+    void start_raw_read() {
+        static constexpr uint8_t reg=0x43;
+        reading=stage::raw;
+        i2c::read(i2c::right,&reg,raw_gyro,sizeof(raw_gyro));
+    }
+#endif
+
     // True means another MPU transfer is pending; keep the bus at the MPU address.
     bool complete(uint64_t now, uint64_t &next_poll)
     {
+#if CONFIG_BALANCE_DIAGNOSTICS
+        if(reading==stage::raw) {
+            timing::record(timing::IMU_RAW,now-i2c::right.submitted_us);
+            dmp_probe::raw_sample(now,raw_gyro);
+            raw_requested=false;
+            return false;
+        }
+#endif
         timing::record(reading==stage::count ? timing::IMU_COUNT : timing::IMU_FIFO,
                        now-i2c::right.submitted_us);
         if(reading==stage::count)
@@ -521,20 +550,28 @@ namespace mpu6050
             count_time=now;
             measured.fifo_bytes=(uint16_t(count_bytes[0])<<8)|count_bytes[1];
             packets=measured.fifo_bytes/PACKET_BYTES;
-            if(!packets) {++measured.empty_reads;next_poll=now+500;return false;}
+            if(!packets) {++measured.empty_reads;next_poll=now+200;return false;}
             if(packets>2) {reset_fifo();return true;}
             reading=stage::packet;
             i2c::read(i2c::right,&REG_FIFO,fifo,packets*PACKET_BYTES);
             return true;
         }
-        next_poll=reading==stage::packet ? count_time+4500 : now+1000;
+        next_poll=reading==stage::packet ? count_time+4650 : now+1000;
         return false;
     }
 
     bool process(uint64_t now, sensor::imu_data &out)
     {
+#if CONFIG_BALANCE_DIAGNOSTICS
+        if(reading==stage::raw) {
+            dmp_probe::record(measured,as5600::left.observer.speed_rad_s,as5600::right.observer.speed_rad_s);
+            return false;
+        }
+#endif
         if(reading!=stage::packet) return false;
+#if CONFIG_BALANCE_DIAGNOSTICS
         const uint64_t began=sys_time::get_us_tick();
+#endif
         if(!dmp::decode(fifo+(packets-1)*PACKET_BYTES,measured.quaternion,measured.quaternion_norm))
         {
             ++measured.bad_packets;
@@ -545,10 +582,29 @@ namespace mpu6050
         measured.dropped_packets+=packets-1;
         dmp::euler(measured.quaternion,measured.angle);
         dmp::calibrated_gyro(fifo+(packets-1)*PACKET_BYTES+16,measured.gyro);
-        const bool publish=now>=ready_after;
+        // Motor alignment must not interrupt the DMP initial zero-rate settling.
+        // This is a startup stillness check, not a claimed DMP calibration-status bit.
+        if(!ready)
+        {
+            const float rate=fmaxf(fabsf(measured.gyro[0]),
+                fmaxf(fabsf(measured.gyro[1]),fabsf(measured.gyro[2])));
+            if(now<ready_after || rate>0.02f) settled_since=0;
+            else if(!settled_since) settled_since=now;
+            else ready=now-settled_since>=1000000;
+        }
+        const bool publish=ready;
+#if CONFIG_BALANCE_DIAGNOSTICS
+        raw_requested=publish && dmp_probe::needs_raw();
+#endif
+        if(measured.timestamp_us) {
+            const uint64_t dt=now-measured.timestamp_us;
+            timing::record(timing::IMU_JITTER,dt>5000 ? dt-5000 : 5000-dt);
+        }
         measured.timestamp_us=now;
         out=measured;
+#if CONFIG_BALANCE_DIAGNOSTICS
         timing::record(timing::DMP_DECODE,sys_time::get_us_tick()-began);
+#endif
         return publish;
     }
 
@@ -556,8 +612,7 @@ namespace mpu6050
     bool update_attitude(sensor::package &snapshot)
     {
         auto &imu=snapshot.imu;
-        if(!imu.timestamp_us || imu.timestamp_us==last_attitude) return false;
-        last_attitude=imu.timestamp_us;
+        if(!imu.timestamp_us) return false;
         if(reset_heading) {heading_origin=imu.angle[2];reset_heading=false;}
         imu.angle[2]=remainderf(imu.angle[2]-heading_origin,2*M_PI);
         return true;
@@ -577,7 +632,6 @@ namespace sensor
 
         TaskHandle_t owner_task = nullptr;
         bool initialized = false;
-        TaskHandle_t control_task = nullptr;
 
         bool right_reading_imu = false;
         uint64_t next_imu_time_us = 0;
@@ -607,7 +661,7 @@ namespace sensor
         }
 
         /**
-         * @brief 发布 IMU 数据并通知控制任务
+         * @brief 发布独立 200 Hz DMP 数据
          *
          * @param[in] data IMU 数据
          */
@@ -616,14 +670,6 @@ namespace sensor
             portENTER_CRITICAL(&package_lock);
             latest_package.imu = data;
             portEXIT_CRITICAL(&package_lock);
-
-            TaskHandle_t task =
-                __atomic_load_n(&control_task, __ATOMIC_ACQUIRE);
-
-            if(task != nullptr)
-            {
-                xTaskNotifyGive(task);
-            }
         }
 
         /**
@@ -650,6 +696,16 @@ namespace sensor
             timing::record(timing::GAP_R, now_us-as5600::right.last_time_us);
             publish_right(as5600::process(as5600::right, now_us));
 
+#if CONFIG_BALANCE_DIAGNOSTICS
+            // The diagnostic comparison runs AFTER an encoder read; never extend
+            // the normal COUNT+FIFO interval by chaining a third MPU transfer.
+            if(mpu6050::raw_pending()) {
+                right_reading_imu=true;
+                i2c::set_right_address(mpu6050::ADDRESS);
+                mpu6050::start_raw_read();
+                return;
+            }
+#endif
             // 到达 IMU 采样时刻时，暂时切换到 MPU6050
             if(now_us >= next_imu_time_us)
             {
@@ -679,6 +735,9 @@ namespace sensor
             imu_data data{};
             if(mpu6050::process(imu_time, data))
             {
+#if CONFIG_BALANCE_DIAGNOSTICS
+                if(!mpu6050::raw_pending())
+#endif
                 dmp_probe::record(data,as5600::left.observer.speed_rad_s,
                                  as5600::right.observer.speed_rad_s);
                 publish_imu(data);
@@ -829,26 +888,6 @@ namespace sensor
     {
         encoders[0] = latest_package.left_encoder;
         encoders[1] = latest_package.right_encoder;
-    }
-
-    /**
-     * @brief 阻塞等待新的 IMU 数据
-     *
-     * @return true 收到 IMU 更新通知
-     * @return false 等待超时
-     *
-     * @note 仅供一个控制任务等待
-     */
-    bool wait_for_imu()
-    {
-        __atomic_store_n(
-            &control_task,
-            xTaskGetCurrentTaskHandle(),
-            __ATOMIC_RELEASE);
-
-        return ulTaskNotifyTake(
-            pdTRUE,
-            pdMS_TO_TICKS(10)) != 0;
     }
 
     /**

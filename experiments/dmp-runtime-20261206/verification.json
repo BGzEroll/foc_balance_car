@@ -1,0 +1,33 @@
+{
+  "branch": "codex/test-imu-dmp-200hz",
+  "base_main": "9a45bf766a9fcf7d1fd52717cf701b61615f764a",
+  "runtime_binary_sha256": "0d0a187e9d5eeed9acc5add77cf8e0fc90dfe1879b0e1a0cea0eab5fd07882eb",
+  "controller_hz": 1000,
+  "imu_hz": 200,
+  "final_R": 10,
+  "diagnostics_default": false,
+  "final_device": "default DMP 200 Hz / LQI 1 kHz runtime candidate",
+  "final_ready": true,
+  "final_active": false,
+  "final_fault": 0,
+  "returned_to_camera_center_before_stop": true,
+  "runtime_lift_to_stop_s": 78.25652289390564,
+  "runtime_test_scope": "negative support lift, balance hold, +0.15 m POSE recenter, stop; STATUS polling, no high-rate runtime telemetry",
+  "matlab_model_cases": 18,
+  "cpp_model_cases": 18,
+  "bench_clean_sets": 4,
+  "bench_native_samples_each": 400,
+  "dynamic_tests": [
+    "speed steps +/-0.16 m/s, 2 rounds",
+    "yaw steps +/-0.6 rad/s, 2 rounds",
+    "speed sine +/-0.12 m/s at 0.5 Hz, 4 cycles"
+  ],
+  "limitations": [
+    "dynamic performance not established better than main",
+    "no full-stick or complete original regression",
+    "hold comparison is one position, sequential trials",
+    "reported position is wheel/IMU estimate, not optical truth",
+    "1 kHz scheduling has measured deadline overruns"
+  ],
+  "main_modified": false
+}

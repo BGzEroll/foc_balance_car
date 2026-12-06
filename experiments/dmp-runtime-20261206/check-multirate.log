@@ -1,0 +1,19 @@
+gain=0.6 imu_delay_ms=0 tilt=-0.10 x=0.04000 v=-0.00000 pitch=0.00000 yaw=0.20211 peak_A=0.697
+gain=0.6 imu_delay_ms=0 tilt=0.10 x=0.04000 v=-0.00000 pitch=0.00000 yaw=0.20211 peak_A=0.697
+gain=0.6 imu_delay_ms=2 tilt=-0.10 x=0.04000 v=-0.00000 pitch=0.00000 yaw=0.20211 peak_A=0.711
+gain=0.6 imu_delay_ms=2 tilt=0.10 x=0.04000 v=-0.00000 pitch=0.00000 yaw=0.20211 peak_A=0.711
+gain=0.6 imu_delay_ms=5 tilt=-0.10 x=0.04000 v=-0.00000 pitch=0.00000 yaw=0.20211 peak_A=0.714
+gain=0.6 imu_delay_ms=5 tilt=0.10 x=0.04000 v=-0.00000 pitch=0.00000 yaw=0.20211 peak_A=0.714
+gain=1.0 imu_delay_ms=0 tilt=-0.10 x=0.04000 v=-0.00000 pitch=0.00000 yaw=0.20136 peak_A=0.708
+gain=1.0 imu_delay_ms=0 tilt=0.10 x=0.04000 v=-0.00000 pitch=0.00000 yaw=0.20136 peak_A=0.708
+gain=1.0 imu_delay_ms=2 tilt=-0.10 x=0.04000 v=-0.00000 pitch=0.00000 yaw=0.20136 peak_A=0.721
+gain=1.0 imu_delay_ms=2 tilt=0.10 x=0.04000 v=-0.00000 pitch=0.00000 yaw=0.20136 peak_A=0.721
+gain=1.0 imu_delay_ms=5 tilt=-0.10 x=0.04000 v=-0.00000 pitch=0.00000 yaw=0.20136 peak_A=0.749
+gain=1.0 imu_delay_ms=5 tilt=0.10 x=0.04000 v=-0.00000 pitch=0.00000 yaw=0.20136 peak_A=0.749
+gain=1.4 imu_delay_ms=0 tilt=-0.10 x=0.04000 v=0.00000 pitch=-0.00000 yaw=0.20105 peak_A=0.722
+gain=1.4 imu_delay_ms=0 tilt=0.10 x=0.04000 v=0.00000 pitch=-0.00000 yaw=0.20105 peak_A=0.722
+gain=1.4 imu_delay_ms=2 tilt=-0.10 x=0.04000 v=0.00000 pitch=-0.00000 yaw=0.20105 peak_A=0.731
+gain=1.4 imu_delay_ms=2 tilt=0.10 x=0.04000 v=0.00000 pitch=-0.00000 yaw=0.20105 peak_A=0.731
+gain=1.4 imu_delay_ms=5 tilt=-0.10 x=0.04000 v=0.00000 pitch=-0.00000 yaw=0.20105 peak_A=0.789
+gain=1.4 imu_delay_ms=5 tilt=0.10 x=0.04000 v=0.00000 pitch=0.00000 yaw=0.20105 peak_A=0.789
+1 kHz controller / 200 Hz held IMU / delayed-actuator model checks passed

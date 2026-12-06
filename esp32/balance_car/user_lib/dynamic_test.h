@@ -14,7 +14,7 @@ inline unsigned quantile(const timing::Histogram &s, float fraction) {
 inline void timing_report() {
     __atomic_store_n(&timing::enabled,0U,__ATOMIC_RELEASE);
     vTaskDelay(pdMS_TO_TICKS(2));
-    const char *names[]={"xfer_l","xfer_r","gap_l","gap_r","age_l","age_r","sample_to_compute_l","sample_to_compute_r","compute_l","compute_r","sample_to_latch_l","sample_to_latch_r","imu_jitter","imu_to_control","attitude","lqi","imu_count","imu_fifo","dmp_decode"};
+    const char *names[]={"xfer_l","xfer_r","gap_l","gap_r","age_l","age_r","sample_to_compute_l","sample_to_compute_r","compute_l","compute_r","sample_to_latch_l","sample_to_latch_r","imu_jitter","imu_age_at_control","attitude","lqi","imu_count","imu_fifo","dmp_decode","control_jitter","imu_raw"};
     for(unsigned i=0;i<timing::COUNT;++i) {
         const auto &s=timing::stats[i];
         printf("TIMING %s %lu %.2f %u %u %u %lu\n",names[i],(unsigned long)s.n,s.n?float(s.sum)/s.n:0,

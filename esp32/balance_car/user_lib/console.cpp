@@ -79,6 +79,10 @@ namespace console
             {
                 status(b, m);
             }
+            else if (!strcmp(line, "DMP RAW"))
+            {
+                puts(dmp_probe::start(true) ? "DMP_BEGIN" : "REJECTED");
+            }
             else if (!strcmp(line, "DMP PROBE"))
             {
                 puts(dmp_probe::start() ? "DMP_BEGIN" : "REJECTED");
@@ -287,7 +291,11 @@ namespace console
                 advance(run, now, b, m);
                 dynamic_test::advance(now,b,m);
                 if(dynamic_test::run.kind<0) dob_probe::report();
-                vTaskDelayUntil(&tick, pdMS_TO_TICKS(20));
+                // Large diagnostic output must not cause a burst of overdue console ticks.
+                if(xTaskDelayUntil(&tick,pdMS_TO_TICKS(20))==pdFALSE) {
+                    tick=xTaskGetTickCount();
+                    vTaskDelay(1);
+                }
             }
         }
     }

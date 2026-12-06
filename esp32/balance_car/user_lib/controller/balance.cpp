@@ -25,7 +25,7 @@ namespace balance
         constexpr uint64_t ENCODER_TIMEOUT_US = 1500;
         constexpr uint64_t CONTROL_TIMEOUT_US = 20000;
 
-        constexpr uint32_t ARM_SAMPLES = 40;
+        constexpr uint32_t ARM_SAMPLES = 200; // 200 ms at 1 kHz.
 
         enum class action : uint32_t
         {
@@ -95,7 +95,7 @@ namespace balance
             limits limit{};
             output held_command{};
 
-            uint64_t previous_imu_us = 0;
+            uint64_t previous_control_us = 0;
             uint64_t last_control_us = 0;
             uint32_t arm_samples = 0;
             uint64_t recovery_start_us = 0;
@@ -377,18 +377,26 @@ namespace balance
         }
 
         /**
-         * @brief 在 Core 0 按 IMU 更新执行姿态估计和平衡控制
+         * @brief 在 Core 0 按 1 kHz 定时执行平衡控制，DMP 独立按 200 Hz 更新
          *
-         * @note 通知只用于唤醒，数据新鲜度和积分间隔均由采样时间戳决定
+         * @note 传感器新鲜度由采样时间戳判断，积分间隔采用实际控制时间
          */
         void control_task(void *)
         {
             session control{};
             gains tuning{};
+            esp_timer_handle_t timer;
+            esp_timer_create_args_t timer_args{};
+            timer_args.callback=[](void *task) {xTaskNotifyGive(static_cast<TaskHandle_t>(task));};
+            timer_args.arg=xTaskGetCurrentTaskHandle();
+            timer_args.name="balance_1khz";
+            timer_args.skip_unhandled_events=true;
+            ESP_ERROR_CHECK(esp_timer_create(&timer_args,&timer));
+            ESP_ERROR_CHECK(esp_timer_start_periodic(timer,1000));
 
             while(true)
             {
-                sensor::wait_for_imu();
+                ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
 
                 sensor::package sensors{};
                 motor::foc_info foc{};
@@ -422,7 +430,7 @@ namespace balance
                 {
                     sensor::reset_attitude();
                     reset_control(control);
-                    control.previous_imu_us = 0;
+                    control.previous_control_us = 0;
                     control.previous_ready = true;
 
                     if(start_requested)
@@ -439,9 +447,8 @@ namespace balance
                     foc.current[0].valid && foc.current[1].valid &&
                     fabsf(foc.current[0].encoder_direction) == 1.0f &&
                     fabsf(foc.current[1].encoder_direction) == 1.0f;
-                const uint64_t dt_us = control.previous_imu_us == 0 ? 5000 :
-                    sensors.imu.timestamp_us > control.previous_imu_us ?
-                    sensors.imu.timestamp_us - control.previous_imu_us : 0;
+                const uint64_t dt_us = control.previous_control_us == 0 ? 1000 :
+                    now_us - control.previous_control_us;
 
                 if(dt_us == 0 || !fresh_data || dt_us > CONTROL_TIMEOUT_US)
                 {
@@ -459,18 +466,20 @@ namespace balance
                         if(dt_us > CONTROL_TIMEOUT_US)
                         {
                             sensor::reset_attitude();
-                            control.previous_imu_us = 0;
+                            control.previous_control_us = 0;
                         }
                     }
 
                     continue;
                 }
 
-                control.previous_imu_us = sensors.imu.timestamp_us;
+                control.previous_control_us = now_us;
 
-                timing::record(timing::IMU_JITTER, dt_us>5000 ? dt_us-5000 : 5000-dt_us);
+                timing::record(timing::CONTROL_JITTER, dt_us>1000 ? dt_us-1000 : 1000-dt_us);
                 timing::record(timing::WAKE, now_us-sensors.imu.timestamp_us);
+#if CONFIG_BALANCE_DIAGNOSTICS
                 const uint32_t attitude_start=esp_timer_get_time();
+#endif
                 const float wheel_angle_rad[2] =
                 {
                     FORWARD_SIGN[0] * foc.current[0].encoder_direction *
@@ -485,7 +494,9 @@ namespace balance
                     continue;
                 }
 
+#if CONFIG_BALANCE_DIAGNOSTICS
                 timing::record(timing::ATTITUDE, uint32_t(esp_timer_get_time())-attitude_start);
+#endif
                 portENTER_CRITICAL(&status_lock);
                 tuning=requested_gains;
                 portEXIT_CRITICAL(&status_lock);
@@ -572,10 +583,14 @@ namespace balance
                     if(control.active || arm(control, measured, pad, upright_cos, now_us))
                     {
                         update_reference(control, measured, pad, now_us, dt_s);
+#if CONFIG_BALANCE_DIAGNOSTICS
                         const uint64_t began_us = esp_timer_get_time();
+#endif
                         command = update(
                             measured, control.target, control.limit, control.controller, dt_s, tuning);
+#if CONFIG_BALANCE_DIAGNOSTICS
                         calculate_us = esp_timer_get_time() - began_us;
+#endif
                         timing::record(timing::CONTROL, calculate_us);
 
                         if(!isfinite(command.current_A[0]) || !isfinite(command.current_A[1]))
@@ -604,7 +619,7 @@ namespace balance
     }
 
     /**
-     * @brief 创建 200 Hz 平衡任务，默认仅运行观测和控制计算
+     * @brief 创建 1 kHz 平衡任务，默认仅运行观测和控制计算
      *
      * @param[in] enable_output 是否允许扶正后自动进入平衡
      *

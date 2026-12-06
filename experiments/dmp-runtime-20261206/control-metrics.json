@@ -1,0 +1,134 @@
+{
+  "hold-1k-r10": {
+    "samples": 1251,
+    "duration_s": 25.012,
+    "window_samples": 1001,
+    "speed_rms_mm_s": 0.8965746783431673,
+    "tracking_rmse_mm_s": 0.8965746783431673,
+    "yaw_rate_rmse_rad_s": 0.002502584079092463,
+    "position_pp_mm": 0.10000000000000286,
+    "pitch_pp_deg": 0.08021409131831524,
+    "current_rms_A": 0.11015079574019337,
+    "saturation_fraction": 0.0,
+    "control_dt_us_sampled_50hz": {
+      "mean": 992.5795363709033,
+      "max": 1361.0
+    },
+    "active_tracking_rmse_mm_s": 0.9330219718741891,
+    "active_yaw_rate_rmse_rad_s": 0.002621604470548523
+  },
+  "hold-1k-r3": {
+    "samples": 1251,
+    "duration_s": 25.007,
+    "window_samples": 1001,
+    "speed_rms_mm_s": 25.425561956409155,
+    "tracking_rmse_mm_s": 25.425561956409155,
+    "yaw_rate_rmse_rad_s": 0.10554243650824015,
+    "position_pp_mm": 1.0000000000000009,
+    "pitch_pp_deg": 1.0198648753328654,
+    "current_rms_A": 0.3331631886774262,
+    "saturation_fraction": 0.0,
+    "control_dt_us_sampled_50hz": {
+      "mean": 991.2278177458033,
+      "max": 1338.0
+    },
+    "active_tracking_rmse_mm_s": 25.3567359886875,
+    "active_yaw_rate_rmse_rad_s": 0.104325439467083
+  },
+  "hold-1k-r5": {
+    "samples": 1251,
+    "duration_s": 25.01,
+    "window_samples": 1001,
+    "speed_rms_mm_s": 7.4822313659620425,
+    "tracking_rmse_mm_s": 7.4822313659620425,
+    "yaw_rate_rmse_rad_s": 0.027597702926026414,
+    "position_pp_mm": 0.2999999999999947,
+    "pitch_pp_deg": 0.3036676314193363,
+    "current_rms_A": 0.12498800941491346,
+    "saturation_fraction": 0.0,
+    "control_dt_us_sampled_50hz": {
+      "mean": 989.2158273381295,
+      "max": 1277.0
+    },
+    "active_tracking_rmse_mm_s": 7.439511408688073,
+    "active_yaw_rate_rmse_rad_s": 0.027496861093586664
+  },
+  "lift-1k-r10": {
+    "samples": 751,
+    "duration_s": 14.999,
+    "window_samples": 751,
+    "speed_rms_mm_s": 86.18038633016204,
+    "tracking_rmse_mm_s": 86.18038633016204,
+    "yaw_rate_rmse_rad_s": 0.0788509867356633,
+    "position_pp_mm": 220.79999999999998,
+    "pitch_pp_deg": 25.22733171961015,
+    "current_rms_A": 0.2273382584498116,
+    "saturation_fraction": 0.0
+  },
+  "lift-1k-r3": {
+    "samples": 690,
+    "duration_s": 14.988,
+    "window_samples": 690,
+    "speed_rms_mm_s": 121.40843284227579,
+    "tracking_rmse_mm_s": 121.40843284227579,
+    "yaw_rate_rmse_rad_s": 0.2094985821265707,
+    "position_pp_mm": 123.7,
+    "pitch_pp_deg": 40.462279492138734,
+    "current_rms_A": 0.8992265194784533,
+    "saturation_fraction": 0.03188405797101449
+  },
+  "sine-1k-r10": {
+    "samples": 651,
+    "duration_s": 13.007,
+    "window_samples": 651,
+    "speed_rms_mm_s": 53.531495387891994,
+    "tracking_rmse_mm_s": 60.49286395817073,
+    "yaw_rate_rmse_rad_s": 0.08267673059497478,
+    "position_pp_mm": 73.80000000000001,
+    "pitch_pp_deg": 12.083679899309063,
+    "current_rms_A": 0.19717222504380538,
+    "saturation_fraction": 0.0,
+    "control_dt_us_sampled_50hz": {
+      "mean": 992.3271889400921,
+      "max": 1500.0
+    },
+    "active_tracking_rmse_mm_s": 76.21983665687037,
+    "active_yaw_rate_rmse_rad_s": 0.09826851250527811
+  },
+  "step-1k-r10": {
+    "samples": 851,
+    "duration_s": 17.007,
+    "window_samples": 851,
+    "speed_rms_mm_s": 54.62385779298286,
+    "tracking_rmse_mm_s": 62.909786844703774,
+    "yaw_rate_rmse_rad_s": 0.06598788889342533,
+    "position_pp_mm": 134.5,
+    "pitch_pp_deg": 13.894226531922463,
+    "current_rms_A": 0.2048827600321752,
+    "saturation_fraction": 0.0,
+    "control_dt_us_sampled_50hz": {
+      "mean": 988.1727379553466,
+      "max": 1354.0
+    },
+    "active_tracking_rmse_mm_s": 74.4581550268337,
+    "active_yaw_rate_rmse_rad_s": 0.07676674355908727
+  },
+  "turn-1k-r10": {
+    "samples": 851,
+    "duration_s": 17.009,
+    "window_samples": 851,
+    "speed_rms_mm_s": 50.30740402880583,
+    "tracking_rmse_mm_s": 50.30740402880583,
+    "yaw_rate_rmse_rad_s": 0.15239940343342068,
+    "position_pp_mm": 160.39999999999998,
+    "pitch_pp_deg": 7.969842930269751,
+    "current_rms_A": 0.20980759609593136,
+    "saturation_fraction": 0.0,
+    "control_dt_us_sampled_50hz": {
+      "mean": 987.6039952996475,
+      "max": 1341.0
+    },
+    "active_tracking_rmse_mm_s": 56.81902820945345,
+    "active_yaw_rate_rmse_rad_s": 0.18058034670657452
+  }
+}

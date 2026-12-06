@@ -1,4 +1,6 @@
 #pragma once
+#include "sdkconfig.h"
+#if CONFIG_BALANCE_DIAGNOSTICS
 #include <math.h>
 #include <cstdio>
 #include <cstdint>
@@ -51,3 +53,11 @@ inline void report(unsigned now) {
     puts("CURRENT_END");
 }
 }
+
+#else
+namespace current_probe {
+inline constexpr unsigned axis=0;
+inline float sample(unsigned, unsigned, float, float) { return 0; }
+inline void reference(unsigned, float, float) {}
+}
+#endif

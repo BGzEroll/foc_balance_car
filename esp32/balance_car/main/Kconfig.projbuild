@@ -1,0 +1,8 @@
+menu "Balance car"
+config BALANCE_DIAGNOSTICS
+    bool "Build experimental probes and tuning console"
+    default n
+    help
+        Enables RAM traces, excitation, timing histograms and tuning commands.
+        Keep disabled for the normal gamepad-controlled firmware.
+endmenu
