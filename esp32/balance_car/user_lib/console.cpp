@@ -178,7 +178,7 @@ namespace console
                 run.origin_m[0] = wheel_m[0];
                 run.origin_m[1] = wheel_m[1];
                 puts("BEGIN ms,phase,ref_speed,ref_yaw_rate,speed,distance,pitch,yaw,yaw_rate,"
-                     "wheel_l,wheel_r,cmd_l,cmd_r,iq_l,iq_r,velocity_integral,yaw_integral,saturated");
+                     "wheel_l,wheel_r,cmd_l,cmd_r,iq_l,iq_r,position_integral,yaw_integral,saturated");
             }
 
             const float left = wheel_m[0] - run.origin_m[0];
@@ -231,7 +231,7 @@ namespace console
                 ms, phase, command.speed_m_s, command.yaw_rate_rad_s, b.measured.speed_m_s,
                 b.controller.distance_m - run.initial_position, b.measured.pitch_rad, b.measured.yaw_rad,
                 b.measured.yaw_rate_rad_s, left, right, b.command.current_A[0], b.command.current_A[1],
-                m.current[0].iq_A, m.current[1].iq_A, b.controller.velocity_integral,
+                m.current[0].iq_A, m.current[1].iq_A, b.controller.position_integral,
                 b.controller.yaw_integral, b.command.saturated);
         }
 

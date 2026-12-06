@@ -2,6 +2,7 @@
 #define BALANCE_H
 
 #include <stdint.h>
+#include "lqi_gains.h"
 
 namespace balance
 {
@@ -31,31 +32,12 @@ namespace balance
         float pitch_rad = 0.4363323130f;
     };
 
-    struct gains
-    {
-        float velocity_kp = 0.65f;
-        float velocity_ki = 0.10f;
-
-        float pitch_kp = 20.0f;
-        float pitch_ki = 0.0f;
-        float pitch_kd = 1.50f;
-
-        float yaw_kp = 9.0f;
-        float yaw_ki = 0.60f;
-        float yaw_kd = 2.0f;
-        float yaw_rate_ff = 0.35f;
-
-        float position_kp = 1.60f;
-        float pitch_trim_rad = -0.001564208089f;
-    };
-
     struct state
     {
         float distance_m = 0.0f;
         float position_origin_m = 0.0f;
 
-        float velocity_integral = 0.0f;
-        float pitch_integral = 0.0f;
+        float position_integral = 0.0f; // integral(reference - measured), m*s
         float yaw_integral = 0.0f;
 
         bool first_sample = true;

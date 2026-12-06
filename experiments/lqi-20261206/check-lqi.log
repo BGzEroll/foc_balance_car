@@ -1,0 +1,13 @@
+gain=0.6 delay=0 initial_pitch=-0.15 disturbance=1 final_x=0.079998 final_yaw=0.356593 peak_A=2.131
+gain=0.6 delay=0 initial_pitch=0.15 disturbance=1 final_x=0.079998 final_yaw=0.356593 peak_A=2.121
+gain=0.6 delay=1 initial_pitch=-0.15 disturbance=1 final_x=0.079998 final_yaw=0.356591 peak_A=2.133
+gain=0.6 delay=1 initial_pitch=0.15 disturbance=1 final_x=0.079998 final_yaw=0.356591 peak_A=2.122
+gain=1.0 delay=0 initial_pitch=-0.15 disturbance=1 final_x=0.079999 final_yaw=0.354412 peak_A=2.133
+gain=1.0 delay=0 initial_pitch=0.15 disturbance=1 final_x=0.079999 final_yaw=0.354412 peak_A=2.119
+gain=1.0 delay=1 initial_pitch=-0.15 disturbance=1 final_x=0.079999 final_yaw=0.354411 peak_A=2.135
+gain=1.0 delay=1 initial_pitch=0.15 disturbance=1 final_x=0.079999 final_yaw=0.354411 peak_A=2.120
+gain=1.4 delay=0 initial_pitch=-0.15 disturbance=1 final_x=0.079999 final_yaw=0.353477 peak_A=2.132
+gain=1.4 delay=0 initial_pitch=0.15 disturbance=1 final_x=0.079999 final_yaw=0.353477 peak_A=2.120
+gain=1.4 delay=1 initial_pitch=-0.15 disturbance=1 final_x=0.079999 final_yaw=0.353476 peak_A=2.134
+gain=1.4 delay=1 initial_pitch=0.15 disturbance=1 final_x=0.079999 final_yaw=0.353476 peak_A=2.121
+LQI controller checks passed

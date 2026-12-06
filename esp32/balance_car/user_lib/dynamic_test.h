@@ -14,7 +14,7 @@ inline unsigned quantile(const timing::Histogram &s, float fraction) {
 inline void timing_report() {
     __atomic_store_n(&timing::enabled,0U,__ATOMIC_RELEASE);
     vTaskDelay(pdMS_TO_TICKS(2));
-    const char *names[]={"xfer_l","xfer_r","gap_l","gap_r","age_l","age_r","sample_to_compute_l","sample_to_compute_r","compute_l","compute_r","sample_to_latch_l","sample_to_latch_r","imu_jitter","imu_to_control","attitude","pid"};
+    const char *names[]={"xfer_l","xfer_r","gap_l","gap_r","age_l","age_r","sample_to_compute_l","sample_to_compute_r","compute_l","compute_r","sample_to_latch_l","sample_to_latch_r","imu_jitter","imu_to_control","attitude","lqi"};
     for(unsigned i=0;i<timing::COUNT;++i) {
         const auto &s=timing::stats[i];
         printf("TIMING %s %lu %.2f %u %u %u %lu\n",names[i],(unsigned long)s.n,s.n?float(s.sum)/s.n:0,
@@ -42,10 +42,10 @@ inline bool receive(const char *line, int64_t now, const balance::status &b) {
         __atomic_store_n(&timing::enabled,1U,__ATOMIC_RELEASE); puts("TIMING STARTED"); return true;
     }
     if(!strcmp(line,"TIMING END")) {timing_report(); return true;}
-    if(!strncmp(line,"TUNE ",5)) {
+    if(!strncmp(line,"LQI ",4)) {
         balance::gains g;
-        if(sscanf(line+5,"%f %f %f %f %f %f %f",&g.velocity_kp,&g.pitch_kp,&g.pitch_kd,&g.position_kp,&g.yaw_kp,&g.yaw_kd,&g.yaw_rate_ff)==7 && run.kind<0)
-        {balance::set_gains(g); puts("TUNED");} else puts("REJECTED"); return true;
+        if(sscanf(line+4,"%f %f %f %f %f %f %f %f",&g.common[0],&g.common[1],&g.common[2],&g.common[3],&g.common[4],&g.differential[0],&g.differential[1],&g.differential[2])==8 && run.kind<0)
+        {balance::set_gains(g); puts("LQI SET");} else puts("REJECTED"); return true;
     }
     if(!strncmp(line,"TEST ",5)) {
         int kind, repetitions; float amp,freq;
@@ -56,7 +56,7 @@ inline bool receive(const char *line, int64_t now, const balance::status &b) {
             run.origin=b.controller.distance_m;
             run.duration=kind==0 ? float(repetitions*20) : kind==1 || kind==3 || kind==6 || kind==7 || kind==8 ? repetitions*6.0f : repetitions/freq;
             printf("TEST_BEGIN %d %.4f %.4f %d\n",kind,amp,freq,repetitions);
-            puts("DATA_HEADER ms,phase,ref_speed,ref_yaw_rate,speed,distance,pitch,yaw,yaw_rate,cmd_l,cmd_r,iq_l,iq_r,pitch_rate,target_pitch,target_speed,ref_position,ref_yaw,velocity_integral,yaw_integral,saturated,dt_us,imu_age_us,voltage");
+            puts("DATA_HEADER ms,phase,ref_speed,ref_yaw_rate,speed,distance,pitch,yaw,yaw_rate,cmd_l,cmd_r,iq_l,iq_r,pitch_rate,target_pitch,target_speed,ref_position,ref_yaw,position_integral,yaw_integral,saturated,dt_us,imu_age_us,voltage");
         } else puts("REJECTED");
         return true;
     }
@@ -101,7 +101,7 @@ inline void advance(int64_t now,const balance::status &b,const motor::foc_info &
     printf("DATA %u,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%.3f,%.3f,%.3f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%lu,%lu,%.3f\n",
            unsigned(t*1000),phase,v,w,b.measured.speed_m_s,b.controller.distance_m,b.measured.pitch_rad,b.measured.yaw_rad,b.measured.yaw_rate_rad_s,
            b.command.current_A[0],b.command.current_A[1],m.current[0].iq_A,m.current[1].iq_A,b.measured.pitch_rate_rad_s,
-           b.command.target_pitch_rad,b.command.target_speed_m_s,target.position_m,target.yaw_rad,b.controller.velocity_integral,b.controller.yaw_integral,b.command.saturated,
+           b.command.target_pitch_rad,b.command.target_speed_m_s,target.position_m,target.yaw_rad,b.controller.position_integral,b.controller.yaw_integral,b.command.saturated,
            (unsigned long)b.dt_us,(unsigned long)(b.sample_us-b.imu_us),m.bus_voltage_V);
     if(fabsf(b.controller.distance_m-run.origin)>.32f || fabsf(b.measured.speed_m_s)>.65f) {
         // Emergency motion envelope; a normal completion always continues holding.

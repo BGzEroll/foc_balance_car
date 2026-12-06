@@ -15,12 +15,6 @@ namespace balance
     namespace
     {
         constexpr float WHEEL_RADIUS_M = 0.0325f;
-        constexpr float MAX_CURRENT_A = 4.0f;
-
-        constexpr float VELOCITY_INTEGRAL_LIMIT = 0.5f;
-        constexpr float PITCH_INTEGRAL_LIMIT = 0.25f;
-        constexpr float YAW_INTEGRAL_LIMIT = 0.5f;
-
         constexpr float FORWARD_SIGN[2] = {-1.0f, 1.0f};
 
         constexpr float ARM_PITCH_RAD = 0.1745329252f;
@@ -86,149 +80,6 @@ namespace balance
                    now_us >= timestamp_us &&
                    now_us - timestamp_us <= timeout_us;
         }
-    }
-
-    /**
-     * @brief 将传感器姿态和轮速转换为平衡控制观测量
-     *
-     * @param[in] angle_rad 原坐标系 X、Y、Z 欧拉角，坐标轴向右、向前、向上，单位 rad
-     * @param[in] gyro_rad_s 原坐标系机体角速度，单位 rad/s
-     * @param[in] wheel_speed_rad_s 左右轮相对车身的转速，前进为正，单位 rad/s
-     *
-     * @return 前、左、上坐标系下的速度、俯仰角及偏航状态
-     */
-    observation observe(
-        const float angle_rad[3],
-        const float gyro_rad_s[3],
-        const float wheel_speed_rad_s[2])
-    {
-        const float sx = sinf(angle_rad[0]);
-        const float cx = cosf(angle_rad[0]);
-        const float sy = sinf(angle_rad[1]);
-        const float cy = cosf(angle_rad[1]);
-
-        const float roll = atan2f(sy, cy * cx);
-        const float yaw_offset = atan2f(-sy * sx, cx);
-        const float yaw = angle_rad[2] + yaw_offset;
-
-        const float sr = sinf(roll);
-        const float cr = cosf(roll);
-
-        observation measured{};
-        measured.pitch_rad = atan2f(-cy * sx, hypotf(cx, sy * sx));
-        measured.pitch_rate_rad_s = -cr * gyro_rad_s[0] - sr * gyro_rad_s[2];
-        measured.yaw_rad = atan2f(sinf(yaw), cosf(yaw));
-        measured.yaw_rate_rad_s =
-            (-sr * gyro_rad_s[0] + cr * gyro_rad_s[2]) /
-            fmaxf(0.2f, cosf(measured.pitch_rad));
-        measured.speed_m_s = WHEEL_RADIUS_M * cosf(yaw_offset) *
-            ((wheel_speed_rad_s[0] + wheel_speed_rad_s[1]) * 0.5f - gyro_rad_s[0]);
-
-        return measured;
-    }
-
-    /**
-     * @brief 执行位置 P、速度 PI、俯仰 PID 及偏航 PID 控制
-     *
-     * @param[in] measured 当前控制观测量
-     * @param[in] target 目标位置、速度、姿态及前馈量
-     * @param[in] limit 目标电流、速度和俯仰角限制
-     * @param[in, out] controller 积分状态及累计位置
-     * @param[in] dt_s 本次控制周期，单位 s
-     * @param[in] tuning PID 增益及俯仰零点修正
-     *
-     * @return 左右轮目标电流及控制器输出状态
-     *
-     * @note 不执行电机输出，调用方负责检查数据有效性与控制周期
-     */
-    output update(
-        const observation &measured,
-        const reference &target,
-        const limits &limit,
-        state &controller,
-        float dt_s,
-        const gains &tuning)
-    {
-        if(controller.first_sample)
-        {
-            controller.position_origin_m = measured.wheel_position_m;
-            controller.first_sample = false;
-        }
-
-        controller.distance_m = measured.wheel_position_m - controller.position_origin_m;
-
-        output out{};
-
-        const float position_error = target.position_m - controller.distance_m;
-        out.target_speed_m_s = clamp(
-            target.speed_m_s + tuning.position_kp * position_error,
-            limit.speed_m_s);
-
-        const float velocity_error = out.target_speed_m_s - measured.speed_m_s;
-        // 积分只学习低速稳态偏置，不积累加速、制动过程中的大速度误差。
-        const bool learn_velocity_bias = fabsf(out.target_speed_m_s) < 0.10f &&
-            fabsf(measured.speed_m_s) < 0.10f;
-        const float velocity_integral = clamp(
-            controller.velocity_integral +
-                (learn_velocity_bias ? dt_s * velocity_error : 0.0f),
-            VELOCITY_INTEGRAL_LIMIT);
-
-        const float lean =
-            tuning.velocity_kp * velocity_error +
-            tuning.velocity_ki * velocity_integral +
-            target.pitch_bias_rad;
-
-        out.target_pitch_rad =
-            tuning.pitch_trim_rad + clamp(lean, limit.pitch_rad);
-
-        const float pitch_error = measured.pitch_rad - out.target_pitch_rad;
-        const float pitch_integral = tuning.pitch_ki > 0.0f ?
-            clamp(controller.pitch_integral + dt_s * pitch_error,
-                  PITCH_INTEGRAL_LIMIT) : 0.0f;
-
-        const float yaw_delta = target.yaw_rad - measured.yaw_rad;
-        const float yaw_error = yaw_delta - 6.28318530718f *
-            floorf((yaw_delta + 3.14159265359f) / 6.28318530718f);
-        const float yaw_integral = clamp(
-            controller.yaw_integral + dt_s * yaw_error,
-            YAW_INTEGRAL_LIMIT);
-
-        const float common =
-            tuning.pitch_kp * pitch_error +
-            tuning.pitch_ki * pitch_integral +
-            tuning.pitch_kd * measured.pitch_rate_rad_s;
-
-        const float differential =
-            tuning.yaw_kp * yaw_error +
-            tuning.yaw_ki * yaw_integral +
-            tuning.yaw_kd * (target.yaw_rate_rad_s - measured.yaw_rate_rad_s) +
-            tuning.yaw_rate_ff * target.yaw_rate_rad_s;
-
-        const float current_limit = fminf(MAX_CURRENT_A, fabsf(limit.current_A));
-        const float balance_current = clamp(common * 0.5f, current_limit);
-        const float yaw_limit = fmaxf(0.0f, current_limit - fabsf(balance_current));
-        const float yaw_current = clamp(differential * 0.5f, yaw_limit);
-        const bool balance_saturated = fabsf(common * 0.5f) > current_limit;
-        const bool yaw_saturated = fabsf(differential * 0.5f) > yaw_limit;
-        out.saturated = balance_saturated || yaw_saturated;
-        out.current_A[0] = balance_current - yaw_current;
-        out.current_A[1] = balance_current + yaw_current;
-
-        if(!balance_saturated)
-        {
-            controller.pitch_integral = pitch_integral;
-
-            if(fabsf(lean) <= limit.pitch_rad)
-            {
-                controller.velocity_integral = velocity_integral;
-            }
-        }
-        if(!yaw_saturated)
-        {
-            controller.yaw_integral = yaw_integral;
-        }
-
-        return out;
     }
 
     namespace
@@ -884,7 +735,7 @@ namespace balance
     }
 
     /**
-     * @brief 更新下一控制周期使用的 PID 参数
+     * @brief 更新下一控制周期使用的 LQI 增益
      */
     void set_gains(const gains &tuning)
     {
