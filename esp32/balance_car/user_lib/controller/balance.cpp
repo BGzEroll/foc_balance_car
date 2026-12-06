@@ -479,8 +479,7 @@ namespace balance
                         sensors.right_encoder.angle_rad
                 };
 
-                if(!sensor::update_attitude(
-                        sensors, wheel_angle_rad, control.active, control.active))
+                if(!sensor::update_attitude(sensors))
                 {
                     standby(control);
                     continue;

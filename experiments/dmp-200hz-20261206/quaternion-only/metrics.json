@@ -1,0 +1,168 @@
+{
+  "main-step08": {
+    "samples": 551,
+    "duration_s": 11.0,
+    "speed_rmse_m_s": 0.024463515558202684,
+    "speed_peak_m_s": 0.1699,
+    "pitch_peak_deg": 5.7868737308213145,
+    "yaw_rate_rmse_rad_s": 0.0323647951283854,
+    "saturated_samples": 0.0,
+    "dt_min_us": 4847.0,
+    "dt_max_us": 5167.0,
+    "late_speed_rms_mm_s": 0.8593020423576334,
+    "late_position_pp_mm": 0.10000000000000286
+  },
+  "main-still": {
+    "samples": 1251,
+    "duration_s": 25.0,
+    "speed_rmse_m_s": 0.0008681825886265196,
+    "speed_peak_m_s": 0.0036,
+    "pitch_peak_deg": 2.097025530178813,
+    "yaw_rate_rmse_rad_s": 0.004518688434033587,
+    "saturated_samples": 0.0,
+    "dt_min_us": 4825.0,
+    "dt_max_us": 5208.0,
+    "late_speed_rms_mm_s": 0.7671258201677497,
+    "late_position_pp_mm": 0.09999999999998899
+  },
+  "passive": {
+    "duration_s": 23.199149,
+    "dmp_hz": 199.92112641718023,
+    "fifo_resets_during_window": 0.0,
+    "bad_packets": 0.0,
+    "dropped_packets": 0.0,
+    "q_norm_error_max": 5.999999996841865e-08,
+    "body_rate_std_rad_s": [
+      0.0026192703989251897,
+      0.0015093843700782598,
+      0.0016989607091739626
+    ],
+    "yaw_endpoint_drift_deg_min": 0.2499867043534301
+  },
+  "bench-left-40hz-imu": {
+    "samples": 400,
+    "dmp_hz": 199.9773459247223,
+    "max_sequence_step": 1,
+    "dt_min_us": 4674,
+    "dt_max_us": 5818,
+    "body_rate_std_rad_s": [
+      0.042999987533000446,
+      0.003027903540586085,
+      0.011841203552789725
+    ],
+    "body_rate_peak_rad_s": [
+      0.166664,
+      0.010676,
+      0.044854
+    ],
+    "encoder_speed_peak_rad_s": [
+      0.91619,
+      0.31364
+    ]
+  },
+  "bench-left-pulse-imu": {
+    "samples": 400,
+    "dmp_hz": 199.9505886515262,
+    "max_sequence_step": 1,
+    "dt_min_us": 4687,
+    "dt_max_us": 5785,
+    "body_rate_std_rad_s": [
+      0.010025251473903285,
+      0.011351953303919771,
+      0.0015180199471680207
+    ],
+    "body_rate_peak_rad_s": [
+      0.037024,
+      0.036515,
+      0.005643
+    ],
+    "encoder_speed_peak_rad_s": [
+      1.63894,
+      0.0743
+    ]
+  },
+  "bench-right-40hz-imu": {
+    "samples": 400,
+    "dmp_hz": 199.9150235889707,
+    "max_sequence_step": 1,
+    "dt_min_us": 4691,
+    "dt_max_us": 5718,
+    "body_rate_std_rad_s": [
+      0.04602991435314369,
+      0.002938714493531781,
+      0.01259699339430619
+    ],
+    "body_rate_peak_rad_s": [
+      0.176205,
+      0.013443,
+      0.046727
+    ],
+    "encoder_speed_peak_rad_s": [
+      0.33139,
+      0.91075
+    ]
+  },
+  "bench-right-pulse-imu": {
+    "samples": 400,
+    "dmp_hz": 199.86985917440222,
+    "max_sequence_step": 1,
+    "dt_min_us": 4666,
+    "dt_max_us": 5800,
+    "body_rate_std_rad_s": [
+      0.015548085285612944,
+      0.010980183640927585,
+      0.004287639428221985
+    ],
+    "body_rate_peak_rad_s": [
+      0.08351,
+      0.027097,
+      0.01696
+    ],
+    "encoder_speed_peak_rad_s": [
+      0.21518,
+      7.80889
+    ]
+  },
+  "bench-still-imu": {
+    "samples": 400,
+    "dmp_hz": 199.88908410220495,
+    "max_sequence_step": 1,
+    "dt_min_us": 4673,
+    "dt_max_us": 5789,
+    "body_rate_std_rad_s": [
+      0.002874081022473749,
+      0.0018915831250502844,
+      0.0010857288505768832
+    ],
+    "body_rate_peak_rad_s": [
+      0.008237,
+      0.005355,
+      0.002924
+    ],
+    "encoder_speed_peak_rad_s": [
+      0.09527,
+      0.06578
+    ]
+  },
+  "rate2-lift-imu": {
+    "samples": 400,
+    "dmp_hz": 199.87997182644207,
+    "max_sequence_step": 1,
+    "dt_min_us": 4669,
+    "dt_max_us": 5690,
+    "body_rate_std_rad_s": [
+      3.3367320343002125,
+      0.5522105034907481,
+      0.66234147003784
+    ],
+    "body_rate_peak_rad_s": [
+      15.805888,
+      4.021819,
+      4.049809
+    ],
+    "encoder_speed_peak_rad_s": [
+      67.42155,
+      62.42884
+    ]
+  }
+}

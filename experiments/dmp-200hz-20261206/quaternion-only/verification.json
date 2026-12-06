@@ -1,0 +1,109 @@
+{
+  "base_main": "9a45bf766a9fcf7d1fd52717cf701b61615f764a",
+  "branch": "codex/test-imu-dmp-200hz",
+  "dmp_hz_nominal": 200,
+  "fifo_packet_bytes": 16,
+  "fifo_fields": [
+    "quaternion_Q30_wxyz"
+  ],
+  "dmp_data_path_test": "passed",
+  "dmp_floor_balance_test": "failed",
+  "dmp_first_order_lift_attempts": 2,
+  "dmp_second_order_lift_attempts": 1,
+  "native_dmp_samples": 2400,
+  "lqi_gains_changed": false,
+  "final_source_retains_second_order_candidate": false,
+  "deployed_firmware": "main",
+  "deployed_bin_sha256": "69428708eb5e2100766994247c7e9a2c905494e1f70c36dba4ccb3c630a9364b",
+  "main_flash_verified": true,
+  "final_status": "1796568594.166832 STATUS 1 0 0 7.956 1.06748 -0.00048 0.02851 255 0 0 -0.00767 0.00307 1.74567 1.72880",
+  "balanced_return_to_camera_center": true,
+  "stopped_after_return": true,
+  "camera_after": "after.jpg",
+  "files": {
+    "baseline.log": {
+      "sha256": "9a3d31975d033362aa7f440768cd139041ae05fb9c773c3106fd15f81de403ba",
+      "lines": 84
+    },
+    "bench-left-40hz-dob.csv": {
+      "sha256": "cf9c74e5a773f3fcebe158a313f954fefc81ea8c706bb361c84a73499f6854e2",
+      "lines": 3250
+    },
+    "bench-left-40hz-imu.csv": {
+      "sha256": "079909e0a40833dcbb648862b613378dfa357a524024abcc39793ffdf009768f",
+      "lines": 401
+    },
+    "bench-left-pulse-dob.csv": {
+      "sha256": "ef95696fdf1f6462893bede7bbcf083aec8af65f1f0ff8fa92fc5d86f5a57fe0",
+      "lines": 3376
+    },
+    "bench-left-pulse-imu.csv": {
+      "sha256": "ab8b6ade26aeceb60f70b0ff5e2a0f06f5c296b01868a76e8ba0b30e5e2e9ecd",
+      "lines": 401
+    },
+    "bench-right-40hz-dob.csv": {
+      "sha256": "73241f11735fc9010b4ca136983f5db2bafd2cf49204c2fbb33a6051cac2e96f",
+      "lines": 2688
+    },
+    "bench-right-40hz-imu.csv": {
+      "sha256": "5ae555ea3c1a874bfc852ce9c24fc201aee1b81137b60cec4af0da442dbaa749",
+      "lines": 401
+    },
+    "bench-right-pulse-dob.csv": {
+      "sha256": "bff6dfc72a901b5f398e60072ba12b0b6e8981f243dc231743e60d66793c8efe",
+      "lines": 2718
+    },
+    "bench-right-pulse-imu.csv": {
+      "sha256": "636d067b0be03a03be355ce3f191dcee50d2c0f9472381a1a40f3dee475c7817",
+      "lines": 401
+    },
+    "bench-still-imu.csv": {
+      "sha256": "e4c85bf336dab3276d679b14a0ed09c45de4d8c61bee10ca80edbcc5e5874c4c",
+      "lines": 401
+    },
+    "bench.log": {
+      "sha256": "3e23c5a63c40cff1dc81094e50abbeee8f4e7da05205443b3ac44cd556999721",
+      "lines": 15328
+    },
+    "diagnostic.log": {
+      "sha256": "0990313623d7057847e2c41f92578a685109464f0b723eee92c92dc928c55a1b",
+      "lines": 2126
+    },
+    "dmp-test.log": {
+      "sha256": "3def9c25103ee8a5e63f098829b3aa9ffa167d7d82b90e6d3971dd064cf233f5",
+      "lines": 1907
+    },
+    "dmp-v1.log": {
+      "sha256": "5235e6238623fa58a34201d0fa9f3e38801c293c48a15e45fc2825dfea7a4dac",
+      "lines": 105
+    },
+    "floor.log": {
+      "sha256": "591b3a5176a24c458bd87a966c2597d4e6eff952bd8745383eeb383ee9d9b401",
+      "lines": 2618
+    },
+    "main-control.log": {
+      "sha256": "f1076864d06f7c12e408e51670e373d90687ba2c295414f3f5fb36be0b819723",
+      "lines": 2685
+    },
+    "main-step08.csv": {
+      "sha256": "af345b017446fe7037b79d49a6dc9f15dc86c3ffeedf640800c06414d1167eb4",
+      "lines": 552
+    },
+    "main-still.csv": {
+      "sha256": "0665633796e9ca94485a41e61dc71793818fca60c1557d3e45ac4632146d2d8c",
+      "lines": 1252
+    },
+    "rate2-lift-imu.csv": {
+      "sha256": "5eb80d32b797e9380882295581cd7e178b5eac05c4d7f0746528c25ccc69ac4a",
+      "lines": 401
+    },
+    "rate2.log": {
+      "sha256": "76a0ca67af63bab95728f1b2ffbca9c8b67cd4efe9fd87f6c8fa4ff11a220f9d",
+      "lines": 1752
+    },
+    "restored-main.log": {
+      "sha256": "dece7178b4184557ffb05f94905b69b4b55f9a6036f0ce848ad8a127ee20fb20",
+      "lines": 87
+    }
+  }
+}

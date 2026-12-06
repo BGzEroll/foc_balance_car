@@ -18,11 +18,16 @@ namespace sensor
     {
         uint64_t timestamp_us = 0;
 
-        float temperature = 0.0f;
-
-        float acc[3] = {};
-        float gyro[3] = {};
+        float quaternion[4] = {1,0,0,0};
+        float gyro[3] = {}; // DMP calibrated body angular velocity, rad/s.
         float angle[3] = {};
+        float quaternion_norm = 1;
+        uint32_t sequence = 0;
+        uint32_t fifo_resets = 0;
+        uint32_t bad_packets = 0;
+        uint32_t empty_reads = 0;
+        uint32_t dropped_packets = 0;
+        uint16_t fifo_bytes = 0;
     };
 
     struct package
@@ -41,11 +46,7 @@ namespace sensor
     void get_encoders(encoder_data (&encoders)[2]);
     bool wait_for_imu();
     bool get_package(package &snapshot);
-    bool update_attitude(
-        package &snapshot,
-        const float wheel_angle_rad[2],
-        bool grounded,
-        bool allow_yaw_learning);
+    bool update_attitude(package &snapshot);
     void reset_attitude();
 }
 

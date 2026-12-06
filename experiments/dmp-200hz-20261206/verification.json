@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-07",
+  "branch": "codex/test-imu-dmp-200hz",
+  "base_main": "9a45bf766a9fcf7d1fd52717cf701b61615f764a",
+  "dmp_output": "200 Hz quaternion + calibrated gyro, 22 bytes",
+  "dmp_bus_transaction_reduction_achieved": false,
+  "dmp_floor_acceptance_passed": false,
+  "restored_firmware": "main 9a45bf7",
+  "restored_bin_sha256": "69428708eb5e2100766994247c7e9a2c905494e1f70c36dba4ccb3c630a9364b",
+  "restored_elf_sha256": "300a5499d11700e4d74c1648788c953597489ef5f5cbf5ae1e7185ba9c957ee1",
+  "final_status": "STATUS 1 0 0 7.953 -0.92041 0.00023 -1.34570 255 0 0 -0.17794 -0.00920 1.97270 1.67971",
+  "motor_ready": true,
+  "balance_active": false,
+  "motor_fault": false,
+  "returned_to_center_before_final_stop": true,
+  "camera_evidence": "final-stopped.jpg",
+  "main_restored_hold_seconds": 25,
+  "limitations": [
+    "DMP floor behavior failed before dynamic tracking acceptance",
+    "No current quaternion+gyro bench vibration acceptance; older quaternion-only bench records are separate",
+    "Initial encoder config NACK observed on DMP and restored main; cause unresolved",
+    "DMP startup bias convergence not covered by readiness flag"
+  ]
+}

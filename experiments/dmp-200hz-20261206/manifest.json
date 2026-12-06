@@ -1,0 +1,234 @@
+{
+  "README.md": {
+    "bytes": 7670,
+    "sha256": "aeb6243abe3f2e085d4e66b0dc1fd6aca24f1417d13753c6354be41ab5dd5bdf"
+  },
+  "__pycache__/analyze.cpython-313.pyc": {
+    "bytes": 7834,
+    "sha256": "9d9609e020f48e4d0ee38f1cd9b5b699170f60450c9b66fb6459718756e085eb"
+  },
+  "__pycache__/capture.cpython-313.pyc": {
+    "bytes": 7003,
+    "sha256": "86499fde3a95a85716eff3b4afcde9188a8deffe9b22385526622a9b81c13d39"
+  },
+  "analyze.py": {
+    "bytes": 4703,
+    "sha256": "e709cbcd454592a05ae0c2fa77045eeebfe14f91ea7c65ed02d93a7831b04835"
+  },
+  "build-sdkconfig": {
+    "bytes": 108706,
+    "sha256": "e24976f9ee0cce7778eaa26b8fdb3684195d2c250bd8844a0a24caf9d82357b5"
+  },
+  "capture.py": {
+    "bytes": 3396,
+    "sha256": "9d36ac7ecba0a783816562220503242c990f1e3359bb2ab04d5b959f4dca3722"
+  },
+  "check_quaternion.cpp": {
+    "bytes": 788,
+    "sha256": "9e1a9e16e9f51cdbef80c5aba7013b406278f20ccf41fead7dee9f04f4e92a5b"
+  },
+  "final-stopped.jpg": {
+    "bytes": 143085,
+    "sha256": "86ee391ba6af110144bd79835f43102985cb63111add998268c6a1d15ae1d6d3"
+  },
+  "firmware-final.sha256": {
+    "bytes": 216,
+    "sha256": "3f726ab828018cfbffb12b66c491a0f7f2c2ea653d10cb5c626641c23055deda"
+  },
+  "metrics.json": {
+    "bytes": 9792,
+    "sha256": "a812bd8f1cc57583aa61566aa57f8c61d57a288a975ec1220f45a19629fd2b86"
+  },
+  "pointer-probe.log": {
+    "bytes": 162066,
+    "sha256": "a198315ca59c3700b337d43b0f837b7a57a646e4a1fded8e26fd142add3b019a"
+  },
+  "qgyro-align-imu.csv": {
+    "bytes": 41604,
+    "sha256": "6a686cb1b2593fd2c5f5302f19ab529d3b40750809aa544d000c83ea6acd3a26"
+  },
+  "qgyro-final-lift-imu.csv": {
+    "bytes": 42934,
+    "sha256": "cb8aad99255f92f526b8ba83a2bca6ea595bf4ecfa4bcf138362e757caec8adc"
+  },
+  "qgyro-final-run.csv": {
+    "bytes": 414,
+    "sha256": "49e7efa972a00dc02b520eb567493365a20d3e3913382c613e49f4b2136d16f4"
+  },
+  "qgyro-final-still-sensor-imu.csv": {
+    "bytes": 42044,
+    "sha256": "ae5133eacf0eb4cb5bfe468c79fc7fdc8b9d7a3de2d23eae77f42d8934475ede"
+  },
+  "qgyro-final.log": {
+    "bytes": 325872,
+    "sha256": "523e8120373e21b587dc8ab38677ce36e34637439c6bfd4b8e82605f801694ac"
+  },
+  "qgyro-lift-imu.csv": {
+    "bytes": 42194,
+    "sha256": "6a12bf483caba92e1dd285d3b276a8143a5c571aeb70f0e1955d925495e16100"
+  },
+  "qgyro-lift-normal-imu.csv": {
+    "bytes": 42623,
+    "sha256": "442cc6ccfc5ecd08e31f7139f025ce150e932fa5926349f216702845ff4bc4bc"
+  },
+  "qgyro-passive-imu.csv": {
+    "bytes": 42671,
+    "sha256": "b7b829354f1c815e128615be659d8d286a488cc34177aae1c81f935461b42b3c"
+  },
+  "qgyro-startup-run.csv": {
+    "bytes": 276,
+    "sha256": "eb125ce4930bc741f662c5154bb6c0a0667234902de8f9656d34336d90baea95"
+  },
+  "qgyro-startup.log": {
+    "bytes": 409603,
+    "sha256": "2990aae84a8ea1e812dbd804dc570c3561bf65d6f1f7f43d8fbeff9d1a7620b5"
+  },
+  "quaternion-only/README.md": {
+    "bytes": 6660,
+    "sha256": "a497737f4aaba28cf25e79c57dd78e9f2b15f719f652710c537f29beb764ed35"
+  },
+  "quaternion-only/after.jpg": {
+    "bytes": 133703,
+    "sha256": "e7bcfc6e02404e54ab0b235cb702018c719ebc404e5ae39f0d7fe2c45df6473e"
+  },
+  "quaternion-only/analyze.py": {
+    "bytes": 2855,
+    "sha256": "3a1e948f46dc0c30e5329b946e76ef9eb4f9df0e36d72b0691c47e21345d717f"
+  },
+  "quaternion-only/baseline.log": {
+    "bytes": 6250,
+    "sha256": "9a3d31975d033362aa7f440768cd139041ae05fb9c773c3106fd15f81de403ba"
+  },
+  "quaternion-only/before.jpg": {
+    "bytes": 154689,
+    "sha256": "22a0f10a8312cea5251980c4342561d15a1d5e09674e656726a04adc6dda63cf"
+  },
+  "quaternion-only/bench-left-40hz-dob.csv": {
+    "bytes": 144000,
+    "sha256": "cf9c74e5a773f3fcebe158a313f954fefc81ea8c706bb361c84a73499f6854e2"
+  },
+  "quaternion-only/bench-left-40hz-imu.csv": {
+    "bytes": 42693,
+    "sha256": "079909e0a40833dcbb648862b613378dfa357a524024abcc39793ffdf009768f"
+  },
+  "quaternion-only/bench-left-pulse-dob.csv": {
+    "bytes": 149446,
+    "sha256": "ef95696fdf1f6462893bede7bbcf083aec8af65f1f0ff8fa92fc5d86f5a57fe0"
+  },
+  "quaternion-only/bench-left-pulse-imu.csv": {
+    "bytes": 42293,
+    "sha256": "ab8b6ade26aeceb60f70b0ff5e2a0f06f5c296b01868a76e8ba0b30e5e2e9ecd"
+  },
+  "quaternion-only/bench-right-40hz-dob.csv": {
+    "bytes": 119194,
+    "sha256": "73241f11735fc9010b4ca136983f5db2bafd2cf49204c2fbb33a6051cac2e96f"
+  },
+  "quaternion-only/bench-right-40hz-imu.csv": {
+    "bytes": 42632,
+    "sha256": "5ae555ea3c1a874bfc852ce9c24fc201aee1b81137b60cec4af0da442dbaa749"
+  },
+  "quaternion-only/bench-right-pulse-dob.csv": {
+    "bytes": 120293,
+    "sha256": "bff6dfc72a901b5f398e60072ba12b0b6e8981f243dc231743e60d66793c8efe"
+  },
+  "quaternion-only/bench-right-pulse-imu.csv": {
+    "bytes": 42691,
+    "sha256": "636d067b0be03a03be355ce3f191dcee50d2c0f9472381a1a40f3dee475c7817"
+  },
+  "quaternion-only/bench-still-imu.csv": {
+    "bytes": 42261,
+    "sha256": "e4c85bf336dab3276d679b14a0ed09c45de4d8c61bee10ca80edbcc5e5874c4c"
+  },
+  "quaternion-only/bench.log": {
+    "bytes": 1323746,
+    "sha256": "3e23c5a63c40cff1dc81094e50abbeee8f4e7da05205443b3ac44cd556999721"
+  },
+  "quaternion-only/build-sdkconfig": {
+    "bytes": 108706,
+    "sha256": "e24976f9ee0cce7778eaa26b8fdb3684195d2c250bd8844a0a24caf9d82357b5"
+  },
+  "quaternion-only/capture.py": {
+    "bytes": 3396,
+    "sha256": "9d36ac7ecba0a783816562220503242c990f1e3359bb2ab04d5b959f4dca3722"
+  },
+  "quaternion-only/check_quaternion.cpp": {
+    "bytes": 1416,
+    "sha256": "3b371dcf905b14ed30725b6bb3616d4796635494678cb240f6b2f4c71bbad350"
+  },
+  "quaternion-only/diagnostic.log": {
+    "bytes": 336145,
+    "sha256": "0990313623d7057847e2c41f92578a685109464f0b723eee92c92dc928c55a1b"
+  },
+  "quaternion-only/dmp-test.log": {
+    "bytes": 301431,
+    "sha256": "3def9c25103ee8a5e63f098829b3aa9ffa167d7d82b90e6d3971dd064cf233f5"
+  },
+  "quaternion-only/dmp-v1.log": {
+    "bytes": 7684,
+    "sha256": "5235e6238623fa58a34201d0fa9f3e38801c293c48a15e45fc2825dfea7a4dac"
+  },
+  "quaternion-only/firmware-final.sha256": {
+    "bytes": 212,
+    "sha256": "cb18e4a68f0efe8278a7e0bc04c7066de1ac10ea4ecbb130c235f2c609f571a0"
+  },
+  "quaternion-only/firmware-initial.sha256": {
+    "bytes": 212,
+    "sha256": "7495f47dc84699694481296e0c710d642b6a962ceaeaf78746449ac7b4d7704b"
+  },
+  "quaternion-only/firmware-rate2.sha256": {
+    "bytes": 212,
+    "sha256": "be9c3843fce5cad09dcb7b356edd6217ef31be61b7c6213a1401d28d0e7bdf12"
+  },
+  "quaternion-only/floor.log": {
+    "bytes": 425258,
+    "sha256": "591b3a5176a24c458bd87a966c2597d4e6eff952bd8745383eeb383ee9d9b401"
+  },
+  "quaternion-only/main-control.log": {
+    "bytes": 435047,
+    "sha256": "f1076864d06f7c12e408e51670e373d90687ba2c295414f3f5fb36be0b819723"
+  },
+  "quaternion-only/main-step08.csv": {
+    "bytes": 96063,
+    "sha256": "af345b017446fe7037b79d49a6dc9f15dc86c3ffeedf640800c06414d1167eb4"
+  },
+  "quaternion-only/main-still.csv": {
+    "bytes": 218181,
+    "sha256": "0665633796e9ca94485a41e61dc71793818fca60c1557d3e45ac4632146d2d8c"
+  },
+  "quaternion-only/metrics.json": {
+    "bytes": 3787,
+    "sha256": "8fad4d232d80390c1becd2f6dc8f514f3ff39a6349e14ff5394600a77eaa203a"
+  },
+  "quaternion-only/quaternion.h": {
+    "bytes": 1741,
+    "sha256": "81be989072f14137b1cc7f5c2f2633b8902c93b4658d6648906ea9c50bf3d0e4"
+  },
+  "quaternion-only/rate2-lift-imu.csv": {
+    "bytes": 42027,
+    "sha256": "5eb80d32b797e9380882295581cd7e178b5eac05c4d7f0746528c25ccc69ac4a"
+  },
+  "quaternion-only/rate2.log": {
+    "bytes": 265076,
+    "sha256": "76a0ca67af63bab95728f1b2ffbca9c8b67cd4efe9fd87f6c8fa4ff11a220f9d"
+  },
+  "quaternion-only/restored-main.log": {
+    "bytes": 6376,
+    "sha256": "dece7178b4184557ffb05f94905b69b4b55f9a6036f0ce848ad8a127ee20fb20"
+  },
+  "quaternion-only/verification.json": {
+    "bytes": 3768,
+    "sha256": "b997ce889d9bc8b24db7ebd8400ed6ba404131c9c4ccfc429334e7fc9d066aa8"
+  },
+  "restored-main-final.log": {
+    "bytes": 228830,
+    "sha256": "01da61e981ea2e925ae93c2a596dd211368f9f870673efc4ad618cb6cccd2cef"
+  },
+  "restored-main-hold.csv": {
+    "bytes": 210234,
+    "sha256": "d159cd018cbfe9ac4746ed82afb0c628fdf638ad42706094538a142ec7519dd8"
+  },
+  "verification.json": {
+    "bytes": 1170,
+    "sha256": "60e9833e69863c3b2c017b93bc89a86694565c01617ae95de5b2706020b777d3"
+  }
+}

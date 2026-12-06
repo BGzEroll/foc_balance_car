@@ -1,6 +1,7 @@
 #include "controller/balance.h"
 #include "hw/motor.h"
 #include "hw/gamepad.h"
+#include "hw/sensor.h"
 
 #include <cmath>
 #include <cstdio>
@@ -14,6 +15,7 @@
 
 #include "dynamic_test.h"
 #include "dob_probe.h"
+#include "dmp_probe.h"
 
 namespace console
 {
@@ -76,6 +78,22 @@ namespace console
             if (!strcmp(line, "STATUS"))
             {
                 status(b, m);
+            }
+            else if (!strcmp(line, "DMP PROBE"))
+            {
+                puts(dmp_probe::start() ? "DMP_BEGIN" : "REJECTED");
+            }
+            else if (!strcmp(line, "DMP"))
+            {
+                sensor::package sample{};
+                sensor::get_package(sample);
+                const auto &i=sample.imu;
+                printf("DMP %llu %lu %u %lu %lu %lu %lu %.8f %.8f %.8f %.8f %.8f %.6f %.6f %.6f %.6f %.6f %.6f\n",
+                    (unsigned long long)i.timestamp_us,(unsigned long)i.sequence,unsigned(i.fifo_bytes),
+                    (unsigned long)i.fifo_resets,(unsigned long)i.bad_packets,
+                    (unsigned long)i.empty_reads,(unsigned long)i.dropped_packets,i.quaternion_norm,
+                    i.quaternion[0],i.quaternion[1],i.quaternion[2],i.quaternion[3],
+                    i.angle[0],i.angle[1],i.angle[2],i.gyro[0],i.gyro[1],i.gyro[2]);
             }
             else if (!strcmp(line, "PAD"))
             {
@@ -142,6 +160,7 @@ namespace console
 
         void advance(trial &run, int64_t now, const balance::status &b, const motor::foc_info &m)
         {
+            dmp_probe::report();
             if (!run.requested_us)
                 return;
 

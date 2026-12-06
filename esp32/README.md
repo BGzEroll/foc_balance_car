@@ -2,6 +2,8 @@
 
 唯一生产工程为 `balance_car/`。当前为 200 Hz LQI 平衡控制，FOC 每电机 5 kHz、PWM 10 kHz，电流环目标带宽 400 Hz；DOB、支撑板起立、开环对齐回转及 Xbox RB/LB 控制沿用。阶段结论见 [实验索引](../experiments/README.md)。
 
+本测试分支改用 MPU6050 **200 Hz DMP，FIFO 输出四元数与校准角速度，共 22 字节**，ESP32 不再执行原 ESKF 和轮速航向零偏估计。实现及实测见 [DMP 测试](../experiments/dmp-200hz-20261206/README.md)。
+
 运行中的倾角退出阈值为 **86°**，按车身相对竖直方向的总倾角判断（俯仰与横滚共同作用）。超过阈值后退出平衡并发送零电流。该阈值由原先的 45° 放宽，以允许大幅松杆制动；这是保护阈值，不代表 LQI 在 86° 附近已有实测稳定性保证。支撑板起立阶段采用独立的起立判据。
 
 ## 构建
@@ -15,7 +17,7 @@ idf.py -C esp32/balance_car \
   -D SDKCONFIG="$PWD/esp32/balance_car/sdkconfig.local" build
 ```
 
-生成文件位于 `esp32/balance_car/build/`，本地配置和构建目录均忽略。实际测试固件哈希见 [firmware-final.sha256](../experiments/lqi-tune-20261206/firmware-final.sha256)。重新构建的 ELF 可能因路径或构建时间产生不同哈希。
+生成文件位于 `esp32/balance_car/build/`，本地配置和构建目录均忽略。本分支实测固件哈希见 [DMP firmware-final.sha256](../experiments/dmp-200hz-20261206/firmware-final.sha256)，恢复的 main 固件另见该实验报告。重新构建的 ELF 可能因路径或构建时间产生不同哈希。
 
 需要烧录时，在确认实际串口后使用同一配置，例如：
 
@@ -39,6 +41,6 @@ idf.py -C esp32/balance_car \
 | `console.cpp`、`dynamic_test.h` | 串口命令、实车动态测试和时序采样 |
 | `current_probe.h`、`dob_probe.h` | 电流环与 DOB 试验采样 |
 
-串口 `STATUS` 查看设备状态，`PAD` 查看手柄连接和输入，`STOP` 直接关闭电机输出。测试命令及自动采集脚本见各阶段实验目录。主机模型检查入口见 [实验索引](../experiments/README.md#当前结果和复现)。
+串口 `STATUS` 查看设备状态，`DMP` 查看四元数、校准角速度与 FIFO 计数，`PAD` 查看手柄连接和输入，`STOP` 直接关闭电机输出。测试命令及自动采集脚本见各阶段实验目录。主机模型检查入口见 [实验索引](../experiments/README.md#当前结果和复现)。
 
 已移除未参与构建、未被调用的旧 `test.cpp/test.h` 定速测试代码；需要查看时可从 `84c6cc0` 或更早提交取回。`user_lib/` 中遗留的本地 Wi-Fi/OTA 凭据不参与当前构建，保留在本机并由 Git 忽略。
