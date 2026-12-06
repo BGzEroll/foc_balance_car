@@ -1,0 +1,10 @@
+[
+  {
+    "name": "final-combo",
+    "command": "TEST 5 .08 .5 6"
+  },
+  {
+    "name": "final-static",
+    "command": "TEST 0 0 1 6"
+  }
+]

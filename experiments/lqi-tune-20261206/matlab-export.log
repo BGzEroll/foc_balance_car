@@ -1,0 +1,13 @@
+                    common: [-19.8167 -20.6546 -25.2786 -2.1849 6.0028]
+              differential: [11.5096 2.0805 -1.2607]
+     speed_reference_tau_s: 0.0750
+    speed_reference_weight: 1
+    speed_reference_lead_s: 0.2000
+     reference_accel_limit: 0.4000
+                   Qcommon: [5¡Á1 double]
+                      Qyaw: [3¡Á1 double]
+                         R: 0.5000
+                        Ts: 0.0050
+                robustness: [36¡Á5 double]
+
+All 36 uncertainty/sample/delay combinations stable.

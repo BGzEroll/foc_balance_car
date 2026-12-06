@@ -1,0 +1,15 @@
+Pulse raw/shaped peak 0.2480/0.2526 m/s current 1.7783/1.4331 A t50 0.225/0.185 s
+Manual reference with constant load: late tracking error 0.00361, stopped speed 0.00331 m/s
+gain=0.6 delay=0 initial_pitch=-0.15 disturbance=1 final_x=0.080002 final_yaw=0.352173 peak_A=2.812
+gain=0.6 delay=0 initial_pitch=0.15 disturbance=1 final_x=0.080002 final_yaw=0.352173 peak_A=2.802
+gain=0.6 delay=1 initial_pitch=-0.15 disturbance=1 final_x=0.080002 final_yaw=0.352172 peak_A=2.814
+gain=0.6 delay=1 initial_pitch=0.15 disturbance=1 final_x=0.080002 final_yaw=0.352172 peak_A=2.804
+gain=1.0 delay=0 initial_pitch=-0.15 disturbance=1 final_x=0.080001 final_yaw=0.351529 peak_A=2.811
+gain=1.0 delay=0 initial_pitch=0.15 disturbance=1 final_x=0.080001 final_yaw=0.351529 peak_A=2.803
+gain=1.0 delay=1 initial_pitch=-0.15 disturbance=1 final_x=0.080001 final_yaw=0.351528 peak_A=2.813
+gain=1.0 delay=1 initial_pitch=0.15 disturbance=1 final_x=0.080001 final_yaw=0.351528 peak_A=2.805
+gain=1.4 delay=0 initial_pitch=-0.15 disturbance=1 final_x=0.080000 final_yaw=0.351253 peak_A=2.810
+gain=1.4 delay=0 initial_pitch=0.15 disturbance=1 final_x=0.080000 final_yaw=0.351253 peak_A=2.804
+gain=1.4 delay=1 initial_pitch=-0.15 disturbance=1 final_x=0.080000 final_yaw=0.351253 peak_A=2.812
+gain=1.4 delay=1 initial_pitch=0.15 disturbance=1 final_x=0.080000 final_yaw=0.351253 peak_A=2.806
+LQI controller checks passed

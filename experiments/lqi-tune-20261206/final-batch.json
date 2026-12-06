@@ -1,0 +1,78 @@
+[
+  {
+    "name": "final-static-initial",
+    "command": "TEST 0 0 1 1"
+  },
+  {
+    "name": "final-step08",
+    "command": "TEST 1 .08 1 3"
+  },
+  {
+    "name": "final-step16",
+    "command": "TEST 1 .16 1 3"
+  },
+  {
+    "name": "final-step24",
+    "command": "TEST 1 .24 1 3"
+  },
+  {
+    "name": "final-manual08",
+    "command": "TEST 7 .08 1 3"
+  },
+  {
+    "name": "final-manual16",
+    "command": "TEST 7 .16 1 3"
+  },
+  {
+    "name": "final-manual24",
+    "command": "TEST 7 .24 1 3"
+  },
+  {
+    "name": "final-long12",
+    "command": "TEST 8 .12 1 2"
+  },
+  {
+    "name": "final-position06",
+    "command": "TEST 6 .06 1 3"
+  },
+  {
+    "name": "final-sine025",
+    "command": "TEST 2 .08 .25 4"
+  },
+  {
+    "name": "final-sine05",
+    "command": "TEST 2 .08 .5 6"
+  },
+  {
+    "name": "final-sine1",
+    "command": "TEST 2 .06 1 6"
+  },
+  {
+    "name": "final-sine2",
+    "command": "TEST 2 .04 2 6"
+  },
+  {
+    "name": "final-yaw04",
+    "command": "TEST 3 .4 1 3"
+  },
+  {
+    "name": "final-yaw08",
+    "command": "TEST 3 .8 1 3"
+  },
+  {
+    "name": "final-yaw12",
+    "command": "TEST 3 1.2 1 3"
+  },
+  {
+    "name": "final-yawsine05",
+    "command": "TEST 4 .8 .5 6"
+  },
+  {
+    "name": "final-combo",
+    "command": "TEST 5 .08 .5 6"
+  },
+  {
+    "name": "final-static",
+    "command": "TEST 0 0 1 6"
+  }
+]

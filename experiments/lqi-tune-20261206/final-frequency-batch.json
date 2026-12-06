@@ -1,0 +1,18 @@
+[
+  {
+    "name": "final-sine025",
+    "command": "TEST 2 .08 .25 4"
+  },
+  {
+    "name": "final-sine05",
+    "command": "TEST 2 .08 .5 6"
+  },
+  {
+    "name": "final-sine1",
+    "command": "TEST 2 .06 1 6"
+  },
+  {
+    "name": "final-sine2",
+    "command": "TEST 2 .04 2 6"
+  }
+]

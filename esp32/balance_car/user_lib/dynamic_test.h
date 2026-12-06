@@ -4,7 +4,7 @@
 #include "hw/sensor.h"
 
 namespace dynamic_test {
-struct Run { int kind=-1; float amplitude=0, frequency=0, position=0, yaw=0, duration=0; int64_t began=0; bool braking=false; float origin=0; };
+struct Run { int kind=-1; float amplitude=0, frequency=0, position=0, yaw=0, duration=0; int64_t began=0; bool braking=false; float origin=0, brake_speed=0; int64_t previous=0; };
 inline Run run;
 inline unsigned quantile(const timing::Histogram &s, float fraction) {
     unsigned count=0;
@@ -44,7 +44,8 @@ inline bool receive(const char *line, int64_t now, const balance::status &b) {
     if(!strcmp(line,"TIMING END")) {timing_report(); return true;}
     if(!strncmp(line,"LQI ",4)) {
         balance::gains g;
-        if(sscanf(line+4,"%f %f %f %f %f %f %f %f",&g.common[0],&g.common[1],&g.common[2],&g.common[3],&g.common[4],&g.differential[0],&g.differential[1],&g.differential[2])==8 && run.kind<0)
+        const int count=sscanf(line+4,"%f %f %f %f %f %f %f %f %f %f %f",&g.common[0],&g.common[1],&g.common[2],&g.common[3],&g.common[4],&g.differential[0],&g.differential[1],&g.differential[2],&g.speed_reference_tau_s,&g.speed_reference_lead_s,&g.reference_accel_limit_m_s2);
+        if(count>=8 && g.speed_reference_tau_s>=0 && g.speed_reference_tau_s<=.2f && g.speed_reference_lead_s>=0 && g.speed_reference_lead_s<=.25f && g.reference_accel_limit_m_s2>0 && g.reference_accel_limit_m_s2<=1 && run.kind<0)
         {balance::set_gains(g); puts("LQI SET");} else puts("REJECTED"); return true;
     }
     if(!strncmp(line,"TEST ",5)) {
@@ -53,7 +54,7 @@ inline bool receive(const char *line, int64_t now, const balance::status &b) {
            kind>=0 && kind<=8 && repetitions>0 && repetitions<=6 && freq>=.125f && freq<=3.0f &&
            fabsf(amp)<=(kind==3 || kind==4 ? 1.5f : kind==6 ? .14f : .28f)) {
             run={kind,amp,freq,b.controller.distance_m,b.measured.yaw_rad,0,now};
-            run.origin=b.controller.distance_m;
+            run.origin=b.controller.distance_m;run.previous=now;
             run.duration=kind==0 ? float(repetitions*20) : kind==1 || kind==3 || kind==6 || kind==7 || kind==8 ? repetitions*6.0f : repetitions/freq;
             printf("TEST_BEGIN %d %.4f %.4f %d\n",kind,amp,freq,repetitions);
             puts("DATA_HEADER ms,phase,ref_speed,ref_yaw_rate,speed,distance,pitch,yaw,yaw_rate,cmd_l,cmd_r,iq_l,iq_r,pitch_rate,target_pitch,target_speed,ref_position,ref_yaw,position_integral,yaw_integral,saturated,dt_us,imu_age_us,voltage");
@@ -90,12 +91,11 @@ inline void advance(int64_t now,const balance::status &b,const motor::foc_info &
     target.position_m=run.position+p; target.yaw_rad=run.yaw+y;
     target.speed_m_s=v; target.yaw_rate_rad_s=w;
     if(run.kind==7) {
-        if(v!=0)run.braking=true;
-        if(run.braking) {
-            run.position=b.controller.distance_m;
-            if(v==0 && fabsf(b.measured.speed_m_s)<.03f)run.braking=false;
-        }
         target.position_m=run.position;
+        balance::advance_manual_reference(target,run.braking,run.brake_speed,b.measured,
+            b.controller.distance_m,v,w,(now-run.previous)*1.e-6f);
+        run.position=target.position_m;
+        run.previous=now;
     }
     balance::set_reference(target);
     printf("DATA %u,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%.3f,%.3f,%.3f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%lu,%lu,%.3f\n",

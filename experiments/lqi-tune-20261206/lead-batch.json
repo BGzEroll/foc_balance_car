@@ -1,0 +1,30 @@
+[
+  {
+    "name": "lead-static-initial",
+    "command": "TEST 0 0 1 1"
+  },
+  {
+    "name": "lead-sine05",
+    "command": "TEST 2 .08 .5 6"
+  },
+  {
+    "name": "lead-sine1",
+    "command": "TEST 2 .06 1 6"
+  },
+  {
+    "name": "lead-step16",
+    "command": "TEST 1 .16 1 3"
+  },
+  {
+    "name": "lead-manual16",
+    "command": "TEST 7 .16 1 3"
+  },
+  {
+    "name": "lead-sine025",
+    "command": "TEST 2 .08 .25 4"
+  },
+  {
+    "name": "lead-sine2",
+    "command": "TEST 2 .04 2 6"
+  }
+]

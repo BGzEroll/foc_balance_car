@@ -240,7 +240,7 @@ namespace console
             fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK);
             setvbuf(stdout, nullptr, _IONBF, 0);
             trial run;
-            char line[80];
+            char line[160]; // Eight full-precision LQI gains plus the command.
             unsigned used = 0;
             TickType_t tick = xTaskGetTickCount();
             while (true)

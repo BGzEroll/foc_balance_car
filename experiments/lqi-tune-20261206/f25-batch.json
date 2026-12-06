@@ -1,0 +1,18 @@
+[
+  {
+    "name": "f25-static-initial",
+    "command": "TEST 0 0 1 1"
+  },
+  {
+    "name": "f25-step16",
+    "command": "TEST 1 .16 1 3"
+  },
+  {
+    "name": "f25-manual16",
+    "command": "TEST 7 .16 1 3"
+  },
+  {
+    "name": "f25-yaw08",
+    "command": "TEST 3 .8 1 3"
+  }
+]

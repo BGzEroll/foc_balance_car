@@ -60,7 +60,16 @@ namespace balance
         }
         controller.distance_m = measured.wheel_position_m - controller.position_origin_m;
         output out{};
-        out.target_speed_m_s = clamp(target.speed_m_s, limit.speed_m_s);
+        // Shape the command, never the measured feedback: avoid a current kick
+        // at speed reversals while retaining the LQI disturbance response.
+        const float requested_speed = clamp(target.speed_m_s, limit.speed_m_s);
+        const float reference_rate = (requested_speed - controller.speed_reference_m_s) /
+            (tuning.speed_reference_tau_s + dt_s);
+        controller.speed_reference_m_s += dt_s * reference_rate;
+        // Bounded lead improves sinusoidal tracking without differentiating
+        // sensor noise or applying an impulse when the stick changes abruptly.
+        out.target_speed_m_s = clamp(controller.speed_reference_m_s +
+            tuning.speed_reference_lead_s * clamp(reference_rate, tuning.reference_accel_limit_m_s2), limit.speed_m_s);
         out.target_pitch_rad = tuning.pitch_trim_rad + clamp(target.pitch_bias_rad, limit.pitch_rad);
         const float position_error = controller.distance_m - target.position_m;
         const float yaw_delta = measured.yaw_rad - target.yaw_rad;
@@ -96,5 +105,24 @@ namespace balance
         if(!yaw_saturated || differential * (-tuning.differential[2] * yaw_increment) <= 0.0f)
             controller.yaw_integral = clamp(controller.yaw_integral + yaw_increment, 0.5f);
         return out;
+    }
+
+    void advance_manual_reference(reference &target, bool &braking, float &brake_speed,
+                                  const observation &measured, float distance,
+                                  float speed, float turn, float dt_s)
+    {
+        if(speed != 0.0f) {
+            target.position_m += speed * dt_s;
+            braking = true;
+            brake_speed = measured.speed_m_s;
+        } else if(braking) {
+            target.position_m = distance;
+            if(fabsf(measured.speed_m_s) < 0.03f || measured.speed_m_s * brake_speed <= 0.0f)
+                braking = false;
+        }
+        const float heading = target.yaw_rad + turn * dt_s;
+        target.yaw_rad = heading - 6.28318530718f * floorf((heading + 3.14159265359f) / 6.28318530718f);
+        target.speed_m_s = speed;
+        target.yaw_rate_rad_s = turn;
     }
 }

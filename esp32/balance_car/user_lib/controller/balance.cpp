@@ -372,31 +372,8 @@ namespace balance
             const float speed = input_fresh ? MANUAL_SPEED_M_S * pad.forward : 0.0f;
             const float turn = input_fresh ? MANUAL_YAW_RATE_RAD_S * pad.turn : 0.0f;
 
-            if(speed != 0.0f)
-            {
-                control.manual_braking = true;
-                control.brake_speed_m_s = measured.speed_m_s;
-            }
-
-            if(control.manual_braking)
-            {
-                control.target.position_m = distance_m;
-
-                if(speed == 0.0f &&
-                   (fabsf(measured.speed_m_s) < 0.03f ||
-                    measured.speed_m_s * control.brake_speed_m_s <= 0.0f))
-                {
-                    control.manual_braking = false;
-                }
-            }
-
-            // Integrate the requested heading, so rate control retains its position feedback.
-            const float heading = control.target.yaw_rad + turn * dt_s;
-            control.target.yaw_rad = heading - 6.28318530718f *
-                floorf((heading + 3.14159265359f) / 6.28318530718f);
-
-            control.target.speed_m_s = speed;
-            control.target.yaw_rate_rad_s = turn;
+            advance_manual_reference(control.target, control.manual_braking, control.brake_speed_m_s,
+                                     measured, distance_m, speed, turn, dt_s);
         }
 
         /**

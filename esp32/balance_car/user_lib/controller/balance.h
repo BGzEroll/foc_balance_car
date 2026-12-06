@@ -39,6 +39,7 @@ namespace balance
 
         float position_integral = 0.0f; // integral(reference - measured), m*s
         float yaw_integral = 0.0f;
+        float speed_reference_m_s = 0.0f;
 
         bool first_sample = true;
     };
@@ -79,6 +80,9 @@ namespace balance
         float dt_s,
         const gains &tuning = gains{});
     bool init(bool enable_output = false);
+    void advance_manual_reference(reference &target, bool &braking, float &brake_speed,
+                                  const observation &measured, float distance,
+                                  float speed, float turn, float dt_s);
     bool start(bool from_support = false);
     bool jog(float forward_A, float yaw_A, uint32_t duration_ms);
     void stop();
