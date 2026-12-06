@@ -19,7 +19,7 @@ namespace balance
 
         constexpr float ARM_PITCH_RAD = 0.1745329252f;
         constexpr float ARM_SPEED_M_S = 0.10f;
-        constexpr float MAX_TILT_RAD = 0.7853981634f;
+        constexpr float MAX_TILT_RAD = 1.5009831567f; // 86°，允许松杆制动时的大倾角。
 
         constexpr uint64_t IMU_TIMEOUT_US = 20000;
         constexpr uint64_t ENCODER_TIMEOUT_US = 1500;
