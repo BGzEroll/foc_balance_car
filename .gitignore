@@ -13,6 +13,12 @@ __pycache__/
 Thumbs.db
 .vscode/
 
+# Local firmware packages and archived measurements (not repository sources).
+/local-artifacts/
+/esp32/balance_car/sdkconfig.local
+/esp32/balance_car/user_lib/wifi_credentials.h
+/esp32/balance_car/user_lib/ota_credentials.h
+
 # Generated recordings and local progress output.
 /模型/参数与图片/动作演示/
 /模型/参数与图片/整理进度.txt
