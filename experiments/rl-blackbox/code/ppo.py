@@ -24,6 +24,18 @@ class RecurrentActor(nn.Module):
         _,h=self.gru(z)
         return self.head(h[-1])
 
+class AdaptiveActor(nn.Module):
+    def __init__(self,n,w):
+        super().__init__()
+        self.estimator=nn.Sequential(nn.Linear(n,w),nn.ReLU(),nn.Linear(w,4))
+        self.head=nn.Sequential(nn.Linear(20,w),nn.ReLU(),nn.Linear(w,w),nn.ReLU(),nn.Linear(w,2))
+        self.head[-1].weight.data.mul_(.02)
+        self.head[-1].bias.data.zero_()
+    def estimate(self,ob):
+        return self.estimator(ob)
+    def forward(self,ob):
+        return self.head(t.cat((ob[:,:16],self.estimate(ob)),dim=-1))
+
 class Net(nn.Module):
     def __init__(self,n,nv,w,std,arch="mlp"):
         super().__init__()
@@ -37,6 +49,7 @@ class Net(nn.Module):
         self.actor[-1].weight.data.mul_(.02)
         self.value[-1].weight.data.mul_(.2)
         if arch=="gru":self.actor=RecurrentActor(n,w)
+        if arch=="adaptive":self.actor=AdaptiveActor(n,w)
 
     def actor_init(self,path):
         p=np.load(path)
@@ -60,7 +73,7 @@ def save(path,model,opt,step,score,args):
                 args=vars(args)),temp)
     temp.replace(path)
     out={}
-    if isinstance(model.actor,RecurrentActor):
+    if isinstance(model.actor,(RecurrentActor,AdaptiveActor)):
         return
     for i,l in enumerate(model.actor[::2]):
         out[f"w{i}"]=l.weight.detach().cpu().numpy()
@@ -68,7 +81,7 @@ def save(path,model,opt,step,score,args):
     np.savez(path.with_suffix(".npz"),**out)
 
 def create(args,n,eval=False,case=-1,variant=None):
-    return Car(n,args.device,args.dt,args.history,eval,case,variant,getattr(args,"body_random",False))
+    return Car(n,args.device,args.dt,args.history,eval,case,variant,getattr(args,"body_random",False),getattr(args,"terrain",False))
 
 @t.no_grad()
 def validate(m,args):
@@ -108,6 +121,7 @@ def train(args):
     env.tracking=args.tracking
     env.domain=args.domain
     env.height_track=args.height_track
+    env.agile=args.agile
     path=ROOT/"models"/args.name
     path.mkdir(parents=True,exist_ok=True)
     model=Net(env.dims,env.critic_dims,args.width,args.std,args.arch).to(args.device)
@@ -145,7 +159,7 @@ def train(args):
         nbuf=n*H
         for step in range(start_step+nbuf,args.steps+nbuf,nbuf):
             since=time.monotonic()
-            progress=min(1., step/max(1,args.curriculum))
+            progress=min(1., (0.34 if args.agile else 0.)+step/max(1,args.curriculum))
             env.progress=progress
             with t.no_grad():
                 for j in range(H):
@@ -186,6 +200,8 @@ def train(args):
                     objective=t.minimum(ratio*advn[batch],ratio.clamp(1-args.clip,1+args.clip)*advn[batch])
                     critic=(model.value(p[batch]).flatten()-target[batch]).square().mean()
                     loss=-objective.mean()+.5*critic-args.entropy*sd.mean()
+                    if args.arch=="adaptive":
+                        loss=loss+.12*(model.actor.estimate(x[batch])-p[batch,-4:]).square().mean()
                     if coeff:
                         loss=loss+coeff*((mu-old_mu[batch])/.15).square().mean()
                     opt.zero_grad(set_to_none=True)
@@ -230,7 +246,7 @@ def parser():
     p.add_argument("--route",choices=("raw",),default="raw")
     p.add_argument("--n",type=int,default=1024)
     p.add_argument("--width",type=int,default=128)
-    p.add_argument("--arch",choices=("mlp","gru"),default="mlp")
+    p.add_argument("--arch",choices=("mlp","gru","adaptive"),default="mlp")
     p.add_argument("--history",type=int,default=0)
     p.add_argument("--dt",type=float,default=.005)
     p.add_argument("--device",default="cuda")
@@ -254,7 +270,9 @@ def parser():
     p.add_argument("--tracking",type=float,default=1.)
     p.add_argument("--domain",type=float,default=0.)
     p.add_argument("--body-random",action="store_true")
+    p.add_argument("--terrain",action="store_true")
     p.add_argument("--corrected",action="store_true")
+    p.add_argument("--agile",action="store_true")
     p.add_argument("--height-track",type=float,default=0.)
     p.add_argument("--resume",action="store_true")
     return p

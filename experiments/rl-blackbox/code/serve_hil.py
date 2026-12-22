@@ -29,7 +29,7 @@ def run(opt):
             server.bind(("127.0.0.1",opt.serve))
             server.listen(1)
             server.settimeout(opt.timeout)
-            while True:
+            for _ in range(opt.clients):
                 conn,_=server.accept()
                 with conn:
                     conn.settimeout(8)
@@ -55,4 +55,5 @@ if __name__=="__main__":
     ap.add_argument("--port",default="/dev/ttyACM0")
     ap.add_argument("--serve",type=int)
     ap.add_argument("--timeout",type=int,default=7200)
+    ap.add_argument("--clients",type=int,default=1)
     run(ap.parse_args())

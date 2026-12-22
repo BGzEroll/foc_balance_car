@@ -15,7 +15,8 @@ R=.0325
 TRACK=.1325364
 KT=1.5*60/(2*math.pi*math.sqrt(3)*700)
 CASES=("static","step","sine","reversal","brake","yaw","combined","position",
-       "impulse","payload","latency","slope","slip","bumps","course","long","recovery")
+       "impulse","payload","latency","slope","slip","bumps","course","long","recovery",
+       "high_speed","coupled_limit","support_angle")
 SCALES=[.12,.30,.16,2,.65,1.6,.20,2,1.5,4,4,.35,1.7,1.5,1,1]
 
 def model_xml(variant="flat", visualization=False):
@@ -32,8 +33,12 @@ def model_xml(variant="flat", visualization=False):
                 if geom.get("type")=="mesh":body.remove(geom)
     world=root.find("worldbody")
     ground=world.find("geom")
-    if variant=="slope":
-        ground.set("euler","0 -0.0872665 0")
+    ground.set("priority","2")
+    if variant in ("slope","grade_up","grade_down"):
+        grade={"slope":-0.0872665,"grade_up":-.051,"grade_down":.058}[variant]
+        ground.set("euler",f"0 {grade} 0")
+    if variant=="grip_train":
+        ground.set("friction",".38 .004 .0001")
     if variant=="slip":
         ground.set("friction",".26 .003 .0001")
     if variant=="bumps":
@@ -77,7 +82,7 @@ def model_xml(variant="flat", visualization=False):
     return ET.tostring(root,encoding="unicode")
 
 class Car:
-    def __init__(self,n,device,dt,history=0,evaluation=False,scenario=0,variant=None,randomize=False):
+    def __init__(self,n,device,dt,history=0,evaluation=False,scenario=0,variant=None,randomize=False,terrain=False,legacy_slope=False,identified=False):
         self.n,self.device,self.dt,self.history=n,device,dt,history
         self.evaluation,self.scenario=evaluation,scenario
         self.m=round(dt/.001)
@@ -86,9 +91,14 @@ class Car:
         self.horizon=round((8 if evaluation else 5.5)/dt)
         self.progress=0.
         self.tracking=1.
+        self.agile=False
+        self.identified=identified
         self.domain_context=t.zeros(n,4,device=device)
         self.variant=variant or ({11:"slope",12:"slip",13:"bumps",14:"course",9:"payload"}.get(scenario,"flat") if evaluation else "flat")
         self.mj=mj.MjModel.from_xml_string(model_xml(self.variant))
+        self.support_z=t.full((n,),R/(1-2*self.mj.geom_quat[0,2]**2)-.00010,
+                              device=device,dtype=t.float32)
+        if legacy_slope and self.variant=="slope":self.support_z.fill_(R+.01290)
         self.tensor=lambda x:t.as_tensor(x,dtype=t.float32,device=device)
         if device=="cpu":
             self.cpu=[mj.MjData(self.mj) for _ in range(n)]
@@ -101,14 +111,17 @@ class Car:
             import warp as wp
             wp.init()
             if randomize and not evaluation:
-                models=[self.mj]+[mj.MjModel.from_xml_string(model_xml(f"dr{i}")) for i in (1,2,3)]
+                names=["dr1","dr2","dr3"]
+                if terrain:names+=["grade_up","grade_down","grip_train"]
+                models=[self.mj]+[mj.MjModel.from_xml_string(model_xml(name)) for name in names]
                 keys=("body_mass","body_inertia","body_ipos","body_iquat","body_subtreemass",
-                      "body_invweight0","dof_invweight0","geom_friction")
+                      "body_invweight0","dof_invweight0","geom_friction","geom_quat")
                 self.wm=mw.put_model(self.mj,batch_sizes={key:n for key in keys})
                 ind=np.arange(n)%len(models)
                 for key in keys:
                     source=np.asarray([getattr(m,key) for m in models])[ind]
                     wp.to_torch(getattr(self.wm,key))[:]=self.tensor(source)
+                self.support_z=self.tensor(np.array([R/(1-2*m.geom_quat[0,2]**2)-.00010 for m in models])[ind])
                 self.domain_context=self.tensor(np.array([[5*(m.body_mass[1]-.2771),40*m.body_ipos[1,0],
                      30*(m.body_ipos[1,2]-.0365),m.geom_friction[0,0]-1] for m in models])[ind])
             else:
@@ -120,6 +133,7 @@ class Car:
         self.time=t.zeros(n,dtype=t.long,device=device)
         self.lanes=t.arange(n,device=device)
         self.scale=self.tensor(SCALES)
+        self.context_scale=self.tensor([0.,0.,0.,.24])
         self.sigma=self.tensor([.0015,.015,.0012,.015,.002,.014])
         self.q_reset=self.tensor(self.mj.qpos0)
         self.param=t.zeros(n,10,device=device)
@@ -173,8 +187,9 @@ class Car:
         self.param=t.where(mask[:,None],p,self.param)
         q=self.q_reset.expand(self.n,-1).clone()
         tilt=(.026 if self.evaluation else .028+.095*self.progress)*p[:,0]
-        if self.evaluation and self.scenario in (16,):tilt=.30+.09*p[:,0]
-        q[:,2]=R-.00010+(0.013 if self.variant=="slope" else 0.)
+        if self.evaluation and self.scenario==16:tilt=.30+.09*p[:,0]
+        if self.evaluation and self.scenario==19:tilt=.90+.10*p[:,0]
+        q[:,2]=self.support_z
         q[:,3]=(tilt/2).cos();q[:,5]=(tilt/2).sin()
         self.q[:]=t.where(mask[:,None],q,self.q)
         self.v[:]=t.where(mask[:,None],0,self.v)
@@ -205,11 +220,15 @@ class Car:
             if i==7:sp=t.where((tm>.6)&(tm<2.25),.12,0)
             if i==8:sp=t.where((tm>1.)&(tm<4.),.09,0)
             if i==15:tw=1.6*t.sin(2.7*tm)
+            if i==17:sp=t.where((tm>.55)&(tm<2.65),.48,t.where((tm>3.35)&(tm<6.4),-.48,0))
+            if i==18:
+                sp=.41*t.where((tm/.53).floor().long()%2==0,1,-1)*(tm>.38)
+                tw=2.1*t.sin(3.4*tm)*(tm>.55)
         else:
             p=self.param
             amp=.39+.61*self.progress
             phase=tm/(.42+.52*(1+p[:,5]))+p[:,6]
-            sp=.33*amp*p[:,2]*t.where(phase.floor().long()%2==0,1,-1)*(tm>.40)
+            sp=(.44 if self.agile else .33)*amp*p[:,2]*t.where(phase.floor().long()%2==0,1,-1)*(tm>.40)
             sp*=~((tm>2.1)&(tm<2.8)&(p[:,5]>.1))
             tw=1.65*amp*p[:,3]*t.sin(tm*(1.4+p[:,7])+p[:,8])*(tm>.45)
         self.cmd=t.column_stack((sp,tw))
@@ -229,7 +248,7 @@ class Car:
             ob=t.cat([ob]+[self.history_ring[(self.slot-round(.015*i/self.dt))%self.tlen]
                          for i in range(1,self.history+1)],1)
         true=self.read_sensors()
-        priv=t.cat((ob,true[:,[0,1,2,3,5,6]]*self.tensor([4,1,4,1,1,4]),self.domain_context+.45*self.param[:,[2,4,7,9]]),1)
+        priv=t.cat((ob,true[:,[0,1,2,3,5,6]]*self.tensor([4,1,4,1,1,4]),self.domain_context+self.param[:,[2,4,7,9]]*self.context_scale),1)
         return ob,priv
 
     def physics(self):
@@ -268,10 +287,21 @@ class Car:
         # the actuator model. Kt scaling is a plant parameter, not an observation.
         cap=((voltage[:,None]/math.sqrt(3)-.00788*self.v[:,6:8].abs())/.09).clamp(0,4)
         u=t.minimum(t.maximum(delayed,-cap),cap)
-        self.actual=self.actual+(u-self.actual)*(1-math.exp(-self.dt/tau))
+        if self.identified:
+            # Historical q-axis frequency fit. Keep the one-sample upper-layer
+            # transport assumption separate from the identified motor latency.
+            tau=.0003873063 if self.scenario!=10 else .00080
+            delay=.0002725059
+            span=self.dt-delay
+            f=1-math.exp(-span/tau)
+            iq_mean=(self.actual*delay+u*span+(self.actual-u)*(tau*f))/self.dt
+            self.actual=self.actual+(u-self.actual)*f
+        else:
+            self.actual=self.actual+(u-self.actual)*(1-math.exp(-self.dt/tau))
+            iq_mean=self.actual
         self.last2=self.request
         self.request=raw
-        self.ctrl[:]=KT*strength[:,None]*self.actual
+        self.ctrl[:]=KT*strength[:,None]*iq_mean
         self.external[:]=0
         if self.scenario in (8,15) and self.evaluation:
             force=1.5*((self.time%round(2.6/self.dt))<round(.040/self.dt))*(self.time>round(1.5/self.dt))
@@ -305,7 +335,12 @@ class Car:
         reward-=.33*angle+.07*self.v[:,4].square()+.25*side.square()
         reward-=.16*(pe/.19).square().clamp(0,5)+.15*(ye/.6).square()
         reward-=.10*(self.actual/4).square().mean(1)+.65*(delta/4).square().mean(1)
-        fail=(pitch.abs()>.72)|(roll.abs()>.55)|(self.q[:,2]<.018)|(~t.isfinite(self.q).all(1))
+        if self.agile:
+            reward-=1.40*((ve.square()+.035).sqrt()-.187)+.55*((we.square()+.035).sqrt()-.187)
+        tilt_limit=.72
+        if self.evaluation and self.scenario==19:
+            tilt_limit=t.where(self.time*self.dt<.55,1.13,.72)
+        fail=(pitch.abs()>tilt_limit)|(roll.abs()>.55)|(self.q[:,2]<.018)|(~t.isfinite(self.q).all(1))
         reward=t.nan_to_num(reward-11*fail,nan=-11.,posinf=-11.,neginf=-11.)
         timeout=self.time>=self.horizon
         rec=t.column_stack((vg,sp,wg,yrate,pitch,roll,yaw,self.goal[:,1],z[:,7],self.goal[:,0],

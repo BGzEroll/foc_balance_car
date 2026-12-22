@@ -6,3 +6,4 @@ hil/sdkconfig
 hil/sdkconfig.old
 hil/*.log
 hil/build/**
+hil/shadow-build/**

@@ -10,7 +10,7 @@
 #define INPUT_MAGIC 0x42524c31u
 #define OUTPUT_MAGIC 0x42524f31u
 #define BASE 16
-#define HISTORY_SLOTS 16
+#define HISTORY_SLOTS 64
 
 typedef struct {
     uint32_t magic, sequence, opcode, stride;

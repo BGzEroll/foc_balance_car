@@ -24,3 +24,10 @@ idf_component_register(
         esp_timer
         esp_adc
 )
+
+option(BALANCE_EXPERIMENT_ACTOR "Select the experimental raw-command Iq Actor" OFF)
+if(BALANCE_EXPERIMENT_ACTOR)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE BALANCE_EXPERIMENT_ACTOR=1)
+    target_include_directories(${COMPONENT_LIB} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../../experiments/rl-blackbox/hil/main")
+endif()

@@ -1290,10 +1290,12 @@ namespace foc
 
             if(target_q != 0.0f)
             {
+#ifndef BALANCE_EXPERIMENT_ACTOR
                 const float disturbance = sensor::disturbance_current(index) * motors[index].direction;
                 const float compensation = fmaxf(-DOB_LIMIT_A,
                     fminf(DOB_LIMIT_A, -DOB_GAIN * disturbance));
                 target_q += compensation;
+#endif
                 const float q_limit_squared = MAX_TARGET_A * MAX_TARGET_A - target_d * target_d;
                 if(target_q * target_q > q_limit_squared)
                 {

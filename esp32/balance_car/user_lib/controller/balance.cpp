@@ -1,5 +1,8 @@
 #include "balance.h"
 #include "timing.h"
+#ifdef BALANCE_EXPERIMENT_ACTOR
+#include "blackbox_actor.h"
+#endif
 
 #include "hw/motor.h"
 #include "hw/gamepad.h"
@@ -9,6 +12,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <math.h>
+#include <cmath>
 
 namespace balance
 {
@@ -91,6 +95,9 @@ namespace balance
         struct session
         {
             state controller{};
+#ifdef BALANCE_EXPERIMENT_ACTOR
+            blackbox::State actor{};
+#endif
             reference target{};
             limits limit{};
             output held_command{};
@@ -170,6 +177,9 @@ namespace balance
             control.held_command = output{};
             control.last_control_us = 0;
             control.controller = state{};
+#ifdef BALANCE_EXPERIMENT_ACTOR
+            control.actor = {};
+#endif
             control.target = reference{};
 
             portENTER_CRITICAL(&status_lock);
@@ -231,6 +241,9 @@ namespace balance
             control.brake_speed_m_s = measured.speed_m_s;
             control.recovering = false;
             control.controller = state{};
+#ifdef BALANCE_EXPERIMENT_ACTOR
+            control.actor = {};
+#endif
             control.target = reference{};
             control.target.yaw_rad = measured.yaw_rad;
 
@@ -502,10 +515,10 @@ namespace balance
                 measured.wheel_position_m = WHEEL_RADIUS_M *
                     (0.5f * (wheel_angle_rad[0] + wheel_angle_rad[1]) + measured.pitch_rad);
                 const bool valid =
-                    isfinite(measured.pitch_rad) && isfinite(measured.pitch_rate_rad_s) &&
-                    isfinite(measured.yaw_rad) && isfinite(measured.yaw_rate_rad_s) &&
-                    isfinite(measured.speed_m_s) &&
-                    isfinite(sensors.imu.angle[0]) && isfinite(sensors.imu.angle[1]);
+                    std::isfinite(measured.pitch_rad) && std::isfinite(measured.pitch_rate_rad_s) &&
+                    std::isfinite(measured.yaw_rad) && std::isfinite(measured.yaw_rate_rad_s) &&
+                    std::isfinite(measured.speed_m_s) &&
+                    std::isfinite(sensors.imu.angle[0]) && std::isfinite(sensors.imu.angle[1]);
 
                 if(!valid)
                 {
@@ -572,14 +585,41 @@ namespace balance
 
                     if(control.active || arm(control, measured, pad, upright_cos, now_us))
                     {
+#ifdef BALANCE_EXPERIMENT_ACTOR
+                        reference raw{};
+                        const bool manual = pad.neutral_seen || control.manual_control;
+                        if (manual)
+                        {
+                            control.manual_control = true;
+                            if (pad.connected && fresh(pad.received_us, now_us, GAMEPAD_TIMEOUT_US))
+                            {
+                                raw.speed_m_s = .35f * pad.forward;
+                                raw.yaw_rate_rad_s = 1.7f * pad.turn;
+                            }
+                        }
+                        else
+                        {
+                            portENTER_CRITICAL(&status_lock);
+                            raw = requested_target;
+                            portEXIT_CRITICAL(&status_lock);
+                        }
+                        const uint64_t began_us = esp_timer_get_time();
+                        const float iq[2] = {FORWARD_SIGN[0] * foc.current[0].iq_A,
+                                             FORWARD_SIGN[1] * foc.current[1].iq_A};
+                        const float roll = atan2f(sinf(sensors.imu.angle[1]),
+                            cosf(sensors.imu.angle[1])*cosf(sensors.imu.angle[0]));
+                        command = blackbox::run(control.actor, measured, raw, dt_s, manual,
+                            wheel_speed_rad_s, iq, roll, sensors.imu.gyro[1], foc.bus_voltage_V);
+#else
                         update_reference(control, measured, pad, now_us, dt_s);
                         const uint64_t began_us = esp_timer_get_time();
                         command = update(
                             measured, control.target, control.limit, control.controller, dt_s, tuning);
+#endif
                         calculate_us = esp_timer_get_time() - began_us;
                         timing::record(timing::CONTROL, calculate_us);
 
-                        if(!isfinite(command.current_A[0]) || !isfinite(command.current_A[1]))
+                        if(!std::isfinite(command.current_A[0]) || !std::isfinite(command.current_A[1]))
                         {
                             motor::emergency_stop();
                             control.active = false;
@@ -640,6 +680,9 @@ namespace balance
      */
     bool start(bool from_support)
     {
+#ifdef BALANCE_EXPERIMENT_ACTOR
+        from_support = false; // Actor build arms only after the existing upright check.
+#endif
         if(dob_probe::busy()) return false;
         motor::foc_info foc{};
 
@@ -692,9 +735,9 @@ namespace balance
      */
     bool set_reference(const reference &target)
     {
-        if(!isfinite(target.position_m) || !isfinite(target.speed_m_s) ||
-           !isfinite(target.yaw_rad) || !isfinite(target.yaw_rate_rad_s) ||
-           !isfinite(target.pitch_bias_rad))
+        if(!std::isfinite(target.position_m) || !std::isfinite(target.speed_m_s) ||
+           !std::isfinite(target.yaw_rad) || !std::isfinite(target.yaw_rate_rad_s) ||
+           !std::isfinite(target.pitch_bias_rad))
         {
             return false;
         }

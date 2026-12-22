@@ -55,7 +55,7 @@ class Client:
                         continue
                     if err or echo!=stride:raise RuntimeError(f"MCU reply {err=} {echo=}")
                     return (l,r),cycles,mhz,tag,(time.perf_counter_ns()-start)/1000
-                try:self.buffer+=self.read(1)
+                try:self.buffer+=self.read(max(1,OUT_LENGTH-len(self.buffer)))
                 except TimeoutError:break
             self.retries+=1
         raise TimeoutError(f"No valid MCU response for sequence {self.sequence}")

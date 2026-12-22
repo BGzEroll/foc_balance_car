@@ -54,7 +54,7 @@ def run(args):
     result=[];traces={}
     for i in cases:
         t.manual_seed(args.seed+i)
-        env=Car(args.n,"cpu",args.dt,args.history,True,i)
+        env=Car(args.n,"cpu",args.dt,args.history,True,i,legacy_slope=args.legacy_slope,identified=args.identified)
         env.horizon=round(args.seconds/args.dt)
         base=None if args.path else Baseline(args.n,args.dob,gain=(
             np.loadtxt(args.retuned,delimiter=",") if args.retuned and i==9 else None))
@@ -94,4 +94,6 @@ if __name__=="__main__":
     p.add_argument("--cases",type=int,nargs="+")
     p.add_argument("--dob",action="store_true")
     p.add_argument("--retuned",type=Path)
+    p.add_argument("--legacy-slope",action="store_true")
+    p.add_argument("--identified",action="store_true")
     run(p.parse_args())
