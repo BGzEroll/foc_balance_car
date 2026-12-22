@@ -2,11 +2,12 @@
 import csv
 import json
 from pathlib import Path
+import os
 import numpy as np
 from scipy.optimize import least_squares
 
 ROOT=Path(__file__).resolve().parents[1]
-REPO=ROOT.parents[1]
+REPO=Path(os.getenv('FOCBAL_REPO',str(ROOT.parents[1])))
 base=REPO/"experiments/dynamic-20261206/raw"
 rows=json.loads((base/"current-metrics.json").read_text())
 samples=[r for r in rows if r.get("axis")==1 and r.get("actual_pi_reference") is True

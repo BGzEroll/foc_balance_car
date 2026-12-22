@@ -1,0 +1,12 @@
+{
+  "samples": 799,
+  "duration_s": 3.989989,
+  "frequency_Hz": 200.0005513799662,
+  "dt_p99_us": 5009.0,
+  "infer_p99_us": 171.0,
+  "task_p99_us": 249.0,
+  "pitch_std_deg": 0.007844097284295484,
+  "gyro_std_rad_s": 0.0008651729029877774,
+  "speed_std_m_s": 0.0009442941938905514,
+  "actual_current_command_sent": false
+}

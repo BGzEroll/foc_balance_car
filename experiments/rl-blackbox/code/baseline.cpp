@@ -30,6 +30,7 @@ extern "C" void baseline_step(Controller *s,const float *z,const float *wheels,c
     if (gain) {
         for (int i=0;i<5;++i)g.common[i]=gain[i];
         for (int i=0;i<3;++i)g.differential[i]=gain[5+i];
+        g.pitch_trim_rad=gain[8];
     }
     balance::limits l{};
     l.speed_m_s=.9f;

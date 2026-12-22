@@ -9,7 +9,7 @@ import torch as t
 import mujoco as mj
 
 ROOT=Path(__file__).resolve().parents[1]
-REPO=ROOT.parents[1]
+REPO=Path(os.getenv('FOCBAL_REPO',str(ROOT.parents[1])))
 PROJECT_XML=REPO/"模型/仿真模型/MuJoCo/balance_car.xml"
 R=.0325
 TRACK=.1325364

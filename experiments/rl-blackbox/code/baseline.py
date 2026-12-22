@@ -1,10 +1,11 @@
 import ctypes as ct
 from pathlib import Path
+import os
 import subprocess
 import numpy as np
 
 ROOT=Path(__file__).resolve().parents[1]
-REPO=ROOT.parents[1]
+REPO=Path(os.getenv('FOCBAL_REPO',str(ROOT.parents[1])))
 ctrl=REPO/"esp32/balance_car/user_lib/controller"
 hw=ctrl.parent/"hw"
 
@@ -25,6 +26,8 @@ class Baseline:
         self.states=[self.lib.baseline_new() for _ in range(n)]
         self.dob=dob
         self.gain=np.asarray(gain,np.float32) if gain is not None else None
+        if self.gain is not None and len(self.gain)==8:
+            self.gain=np.append(self.gain,np.float32(-.001564208089))
 
     def reset(self,where):
         for j,m in enumerate(where):

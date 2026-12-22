@@ -1,0 +1,234 @@
+{
+  "renderer": "b'Microsoft Corporation' b'D3D12 (NVIDIA GeForce RTX 5060 Ti)'",
+  "frames": 10950,
+  "fps": 30,
+  "render_every": 2,
+  "render_scale": 0.72,
+  "size": [
+    2560,
+    1440
+  ],
+  "wall_s": 774.507307156,
+  "plan": [
+    {
+      "case": 0,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 1.0
+    },
+    {
+      "case": 7,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 1.0
+    },
+    {
+      "case": 1,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 1.0
+    },
+    {
+      "case": 2,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 1.0
+    },
+    {
+      "case": 5,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 1.0
+    },
+    {
+      "case": 4,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 1.0
+    },
+    {
+      "case": 3,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 0.5
+    },
+    {
+      "case": 6,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 0.5
+    },
+    {
+      "case": 17,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 1.0
+    },
+    {
+      "case": 18,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 0.5
+    },
+    {
+      "case": 11,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 1.0
+    },
+    {
+      "case": 13,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 0.5
+    },
+    {
+      "case": 12,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 1.0
+    },
+    {
+      "case": 14,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 0.5
+    },
+    {
+      "case": 9,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 1.0
+    },
+    {
+      "case": 10,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 1.0
+    },
+    {
+      "case": 8,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 0.5
+    },
+    {
+      "case": 16,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 1.0
+    },
+    {
+      "case": 19,
+      "left": "render_inputs/LQI_dob_v2.npz",
+      "right": "render_inputs/raw128_s202_v2.npz",
+      "label": "修正接触模型 · PC 对照",
+      "seconds": 8,
+      "slow": 1.0
+    },
+    {
+      "case": 15,
+      "left": "render_inputs/LQI_long_v2.npz",
+      "right": "render_inputs/raw_long_v2.npz",
+      "label": "持续扰动 · 40 秒轨迹的前 26 秒",
+      "seconds": 26,
+      "slow": 1
+    },
+    {
+      "case": 0,
+      "left": "render_inputs/LQI_HIL_paired.npz",
+      "right": "experiments/rl-blackbox/runs/S3_raw128_HIL.npz",
+      "label": "真实 S3 HIL · 锁步物理",
+      "seconds": 8,
+      "slow": 1
+    },
+    {
+      "case": 1,
+      "left": "render_inputs/LQI_HIL_paired.npz",
+      "right": "experiments/rl-blackbox/runs/S3_raw128_HIL.npz",
+      "label": "真实 S3 HIL · 锁步物理",
+      "seconds": 8,
+      "slow": 1
+    },
+    {
+      "case": 3,
+      "left": "render_inputs/LQI_HIL_paired.npz",
+      "right": "experiments/rl-blackbox/runs/S3_raw128_HIL.npz",
+      "label": "真实 S3 HIL · 锁步物理",
+      "seconds": 8,
+      "slow": 1
+    },
+    {
+      "case": 6,
+      "left": "render_inputs/LQI_HIL_paired.npz",
+      "right": "experiments/rl-blackbox/runs/S3_raw128_HIL.npz",
+      "label": "真实 S3 HIL · 锁步物理",
+      "seconds": 8,
+      "slow": 0.5
+    },
+    {
+      "case": 8,
+      "left": "render_inputs/LQI_HIL_paired.npz",
+      "right": "experiments/rl-blackbox/runs/S3_raw128_HIL.npz",
+      "label": "真实 S3 HIL · 锁步物理",
+      "seconds": 8,
+      "slow": 0.5
+    },
+    {
+      "case": 11,
+      "left": "render_inputs/LQI_HIL_paired.npz",
+      "right": "experiments/rl-blackbox/runs/S3_raw128_HIL.npz",
+      "label": "真实 S3 HIL · 坡面旧版含 13 mm 落地",
+      "seconds": 8,
+      "slow": 1
+    },
+    {
+      "case": 14,
+      "left": "render_inputs/LQI_HIL_paired.npz",
+      "right": "experiments/rl-blackbox/runs/S3_raw128_HIL.npz",
+      "label": "真实 S3 HIL · 锁步物理",
+      "seconds": 8,
+      "slow": 1
+    }
+  ],
+  "summary_title_seconds": 12,
+  "duration_seconds": 377,
+  "frames_including_summary": 11310,
+  "sha256": "fb58e8203e777e035408be611195d4401d1429f7a343672ebbc5f92dc935bd86"
+}
