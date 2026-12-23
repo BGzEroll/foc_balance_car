@@ -12,8 +12,8 @@ t.set_num_threads(1)
 cases=[a for a in TEST if a.name in ("reverse","rapid_reverse","hard_step")]
 cases.extend(a for a in SWEEP if a.amplitude in (.30,.62) and abs(a.period-4.)>.1)
 rows=[]; traces={}
-for i,task in enumerate(cases):
-    seed=154552+i
+for task in cases:
+    seed=628011+TEST.index(task) if task in TEST else 853102+SWEEP.index(task)
     t.manual_seed(seed)
     e=StageCar(4,"cpu",task=task)
     cmd,x,status=plan(task)

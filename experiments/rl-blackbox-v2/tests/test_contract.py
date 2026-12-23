@@ -1,11 +1,14 @@
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import numpy as np
 import torch as t
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"code"))
 from metrics import score
 from tasks import TEST,command
 from train import Policy
+from evaluate import collect
+from tasks import Task
 
 for a in TEST:
     n=round(a.duration/.005)
@@ -38,4 +41,18 @@ for u,d in zip(x,done):
     reference.append(y);h=h*(~d)[:,None]
 t.testing.assert_close(actual,t.stack(reference))
 assert not t.allclose(m.step(x[2],m.state(3,"cpu"))[0],actual[2])
-print("Stationary and 20%-gain rejections, ordered course and recurrent reset checks passed.")
+
+# Loading equivalent NPZ and Torch Actor weights must leave sensor draws aligned.
+with TemporaryDirectory() as tmp:
+    folder=Path(tmp)
+    mlp=Policy(16,26,12,"mlp")
+    with t.no_grad():mlp.actor[-1].weight.mul_(20)
+    params={f"{key}{i}":getattr(layer,attr).detach().numpy()
+            for i,layer in enumerate(mlp.actor[::2]) for key,attr in (("w","weight"),("b","bias"))}
+    np.savez(folder/"weights.npz",**params)
+    t.save(dict(model=mlp.state_dict(),args=dict(history=0,width=12,arch="mlp",std=.16)),folder/"weights.pt")
+    task=Task("rng_contract","static",duration=.16)
+    first=collect(folder/"weights.npz","same",task,2,954,"dob")
+    second=collect(folder/"weights.pt","same",task,2,954,"dob")
+    np.testing.assert_allclose(first,second,rtol=2e-5,atol=2e-6)
+print("Stationary and 20%-gain rejections, ordered course, recurrent reset and common sensor draws passed.")

@@ -8,52 +8,52 @@
   "renderer": "D3D12 (NVIDIA GeForce RTX 5060 Ti)",
   "frames": 4290,
   "duration": 71.5,
-  "seconds_rendered": 425.2044291029961,
+  "seconds_rendered": 385.85888704100216,
   "scenes": [
     {
       "task": "hard_step",
       "duration": 7.4,
-      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/test_slow_fixed818.npz"
+      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/fair_slow_fixed818.npz"
     },
     {
       "task": "rapid_reverse",
       "duration": 4.7,
-      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/test_slow_fixed818.npz"
+      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/fair_slow_fixed818.npz"
     },
     {
       "task": "brake",
       "duration": 5.5,
-      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/test_slow_fixed818.npz"
+      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/fair_slow_fixed818.npz"
     },
     {
       "task": "position",
       "duration": 6.0,
-      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/test_slow_fixed818.npz"
+      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/fair_slow_fixed818.npz"
     },
     {
       "task": "large_recover",
       "duration": 3.1,
-      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/test_slow_fixed818.npz"
+      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/fair_slow_fixed818.npz"
     },
     {
       "task": "support",
       "duration": 2.7,
-      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/test_slow_fixed818.npz"
+      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/fair_slow_fixed818.npz"
     },
     {
       "task": "course",
       "duration": 9.4,
-      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/test_slow_fixed818.npz"
+      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/fair_slow_fixed818.npz"
     },
     {
       "task": "slope",
       "duration": 4.4,
-      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/test_slow_fixed818.npz"
+      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/fair_slow_fixed818.npz"
     },
     {
       "task": "midrun_dynamics",
       "duration": 5.9,
-      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/test_slow_fixed818.npz"
+      "traces": "experiments/rl-blackbox-v2/runs/LQI_matched.npz | experiments/rl-blackbox-v2/runs/fair_slow_fixed818.npz"
     }
   ]
 }

@@ -8,7 +8,7 @@ import mujoco as mj
 
 ROOT=Path(__file__).resolve().parents[1]
 LEGACY=Path(os.getenv("FOCBAL_LEGACY",str(ROOT.parent/"rl-blackbox")))/"code"
-sys.path.insert(0,str(LEGACY))
+sys.path.insert(1,str(LEGACY))
 import car_env
 from car_env import Car,R,KT
 from tasks import command

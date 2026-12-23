@@ -75,7 +75,8 @@ def collect(model,name,task,n,seed,mode):
                     if i<2:x=x.relu()
                 return x.tanh()
         elif "model" in payload:
-            net=Policy(e.dims,e.critic_dims,cfg["width"],cfg["arch"],cfg["std"])
+            with t.random.fork_rng(devices=[]):
+                net=Policy(e.dims,e.critic_dims,cfg["width"],cfg["arch"],cfg["std"])
             net.load_state_dict(payload["model"])
             hidden=net.state(n,"cpu")
             def act(x):
@@ -83,7 +84,8 @@ def collect(model,name,task,n,seed,mode):
                 mu,hidden=net.step(x,hidden)
                 return mu.tanh()
         else:
-            net=Net(e.dims,e.critic_dims,cfg["width"],cfg["std"],cfg.get("arch","mlp"))
+            with t.random.fork_rng(devices=[]):
+                net=Net(e.dims,e.critic_dims,cfg["width"],cfg["std"],cfg.get("arch","mlp"))
             net.load_state_dict(payload["params"])
             def act(x):return net.actor(x).tanh()
     else:base=Reference(n,mode=="retuned",mode!="nodob")
