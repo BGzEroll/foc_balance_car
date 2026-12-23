@@ -1,0 +1,115 @@
+{
+  "width": 2560,
+  "height": 1440,
+  "fps": 60,
+  "frames": 3897,
+  "gpu": "D3D12 (NVIDIA GeForce RTX 5060 Ti)",
+  "seconds": 775.766806957,
+  "panels": [
+    "experiments/rl-blackbox-v3/runs/eval/LQI100_test.npz",
+    "experiments/rl-blackbox-v3/runs/eval/clone200_test.npz",
+    "experiments/rl-blackbox-v3/runs/eval/pure_cem_r15_test.npz"
+  ],
+  "scenes": [
+    {
+      "case": "val_stationary",
+      "start": 0.0,
+      "end": 5.0,
+      "traces": [
+        "experiments/rl-blackbox-v3/runs/eval/LQI_val3.npz",
+        "experiments/rl-blackbox-v3/runs/eval/r2_1020_val.npz",
+        "experiments/rl-blackbox-v3/runs/eval/pure_cem_r15_val3.npz"
+      ]
+    },
+    {
+      "case": "hard_step",
+      "start": 0.4,
+      "end": 6.9,
+      "traces": [
+        "experiments/rl-blackbox-v3/runs/eval/LQI100_test.npz",
+        "experiments/rl-blackbox-v3/runs/eval/clone200_test.npz",
+        "experiments/rl-blackbox-v3/runs/eval/pure_cem_r15_test.npz"
+      ]
+    },
+    {
+      "case": "random_brake",
+      "start": 1.3,
+      "end": 6.4,
+      "traces": [
+        "experiments/rl-blackbox-v3/runs/eval/LQI100_final3.npz",
+        "experiments/rl-blackbox-v3/runs/eval/clone200_final3.npz",
+        "experiments/rl-blackbox-v3/runs/eval/pure_cem_r15_final3.npz"
+      ]
+    },
+    {
+      "case": "rapid_reverse",
+      "start": 0.55,
+      "end": 4.2,
+      "traces": [
+        "experiments/rl-blackbox-v3/runs/eval/LQI100_test.npz",
+        "experiments/rl-blackbox-v3/runs/eval/clone200_test.npz",
+        "experiments/rl-blackbox-v3/runs/eval/pure_cem_r15_test.npz"
+      ]
+    },
+    {
+      "case": "course",
+      "start": 0.8,
+      "end": 8.6,
+      "traces": [
+        "experiments/rl-blackbox-v3/runs/eval/LQI100_test.npz",
+        "experiments/rl-blackbox-v3/runs/eval/clone200_test.npz",
+        "experiments/rl-blackbox-v3/runs/eval/pure_cem_r15_test.npz"
+      ]
+    },
+    {
+      "case": "left_drive_drop",
+      "start": 3.0,
+      "end": 8.8,
+      "traces": [
+        "experiments/rl-blackbox-v3/runs/eval/LQI100_final3.npz",
+        "experiments/rl-blackbox-v3/runs/eval/clone200_final3.npz",
+        "experiments/rl-blackbox-v3/runs/eval/pure_cem_r15_final3.npz"
+      ]
+    },
+    {
+      "case": "large_recover",
+      "start": 0.0,
+      "end": 2.7,
+      "traces": [
+        "experiments/rl-blackbox-v3/runs/eval/LQI100_test.npz",
+        "experiments/rl-blackbox-v3/runs/eval/clone200_test.npz",
+        "experiments/rl-blackbox-v3/runs/eval/pure_cem_r15_test.npz"
+      ]
+    },
+    {
+      "case": "contact_pitch",
+      "start": 0.0,
+      "end": 2.6,
+      "traces": [
+        "experiments/rl-blackbox-v3/runs/eval/LQI100_final3.npz",
+        "experiments/rl-blackbox-v3/runs/eval/clone200_final3.npz",
+        "experiments/rl-blackbox-v3/runs/eval/pure_cem_r15_final3.npz"
+      ]
+    },
+    {
+      "case": "adapt_jitter",
+      "start": 4.2,
+      "end": 8.5,
+      "traces": [
+        "experiments/rl-blackbox-v3/runs/eval/r14_mlp_adapt.npz",
+        "experiments/rl-blackbox-v3/runs/eval/r14_policy_adapt.npz",
+        "experiments/rl-blackbox-v3/runs/eval/r14_forget_adapt.npz"
+      ]
+    },
+    {
+      "case": "long_switch",
+      "start": 7.0,
+      "end": 13.0,
+      "traces": [
+        "experiments/rl-blackbox-v3/runs/eval/LQI100_final3.npz",
+        "experiments/rl-blackbox-v3/runs/eval/clone200_final3.npz",
+        "experiments/rl-blackbox-v3/runs/eval/pure_cem_r15_final3.npz"
+      ]
+    }
+  ]
+}

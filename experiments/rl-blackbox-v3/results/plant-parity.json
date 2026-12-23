@@ -1,0 +1,50 @@
+[
+  {
+    "degrees": 13,
+    "first_120ms_max_qpos": 3.5762786865234375e-07,
+    "contact_count_cpu": 700,
+    "contact_count_gpu": 700,
+    "cpu_first_contact_s": 0.17,
+    "gpu_first_contact_s": 0.17,
+    "cpu_first_terminal_s": 0.46,
+    "gpu_first_terminal_s": 0.46,
+    "cpu_fault_ticks": 0,
+    "gpu_fault_ticks": 0
+  },
+  {
+    "degrees": 50,
+    "first_120ms_max_qpos": 3.5762786865234375e-07,
+    "contact_count_cpu": 744,
+    "contact_count_gpu": 744,
+    "cpu_first_contact_s": 0.11,
+    "gpu_first_contact_s": 0.11,
+    "cpu_first_terminal_s": 1.1400000000000001,
+    "gpu_first_terminal_s": 1.1400000000000001,
+    "cpu_fault_ticks": 0,
+    "gpu_fault_ticks": 0
+  },
+  {
+    "degrees": 76,
+    "first_120ms_max_qpos": 4.76837158203125e-07,
+    "contact_count_cpu": 764,
+    "contact_count_gpu": 764,
+    "cpu_first_contact_s": 0.07,
+    "gpu_first_contact_s": 0.07,
+    "cpu_first_terminal_s": 1.1400000000000001,
+    "gpu_first_terminal_s": 1.1400000000000001,
+    "cpu_fault_ticks": 0,
+    "gpu_fault_ticks": 0
+  },
+  {
+    "degrees": 100,
+    "first_120ms_max_qpos": 1.1920928955078125e-07,
+    "contact_count_cpu": 800,
+    "contact_count_gpu": 800,
+    "cpu_first_contact_s": 0.0,
+    "gpu_first_contact_s": 0.0,
+    "cpu_first_terminal_s": 1.1400000000000001,
+    "gpu_first_terminal_s": 1.1400000000000001,
+    "cpu_fault_ticks": 0,
+    "gpu_fault_ticks": 0
+  }
+]

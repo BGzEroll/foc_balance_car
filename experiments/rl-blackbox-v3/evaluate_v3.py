@@ -158,6 +158,9 @@ def collect(a,case,seed,loaded):
         if base:
             action=base.run(e)
         else:
+            if fresh and a.history_keep is not None:
+                obs=obs.clone()
+                obs[:,19*(1+a.history_keep):]=0.
             action,mem=fn(obs,mem)
         _,_,_,fall,_,rec=e.controls(action)
         records.append(rec.clone())
@@ -186,6 +189,7 @@ def main():
     p.add_argument("--case",nargs="+")
     p.add_argument("--out",type=Path,default=Path("runs/eval"))
     p.add_argument("--n",type=int,default=8)
+    p.add_argument("--history-keep",type=int,choices=(0,1,2,3))
     p.add_argument("--hz",type=int,choices=(50,100,200))
     a=p.parse_args()
     torch.set_num_threads(1)
