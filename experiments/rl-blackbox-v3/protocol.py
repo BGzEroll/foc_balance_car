@@ -13,6 +13,7 @@ class Challenge(Task):
     stimulus_seed: int = 0
     change: str = ""
     change_s: float = 4.
+    bandwidth: float = 0.
 
 
 VALIDATION = [
@@ -21,6 +22,15 @@ VALIDATION = [
     Challenge("val_drive_step","step",amplitude=.36,turn=0.,duration=10.,stimulus_seed=8448,change="step"),
     Challenge("val_90","recovery",tilt=1.43,omega=.5,pattern="hold"),
     Challenge("val_slow_slope","slope",amplitude=.22,variant="slope_val",pattern="pulse"),
+]
+
+DIAGNOSTIC = [
+    Task("learn_v012","step",amplitude=.12),
+    Task("learn_yaw045","turn",turn=.45,period=2.0),
+    Task("learn_yaw090","turn",turn=.90,period=1.6),
+    Task("learn_v028","step",amplitude=.28),
+    Task("learn_switch_v015","reverse",amplitude=.15,period=2.6),
+    Task("learn_mixed017","combined",amplitude=.17,turn=.65,period=2.7),
 ]
 
 FINAL = [
@@ -39,10 +49,16 @@ FINAL = [
     Challenge("seams_turn","combined",amplitude=.29,turn=.55,stimulus_seed=27849,duration=12.,variant="bumps",pattern="S"),
 ]
 
+ENVELOPE = [Challenge(f"drive_d{delay}_b{bandwidth}","combined",amplitude=.36,turn=1.2,duration=10.,
+                      delay=delay/1000,bandwidth=bandwidth,pattern="S")
+            for delay in (2,5,9) for bandwidth in (80,180,380)]
+ENVELOPE.extend(Task(f"push_{force}","impulse",amplitude=.23,push=force,tilt=.027)
+                for force in (1.,2.5,4.,6.))
+
 SUITES={"screen":SCREEN,"test":TEST,"sweep":SWEEP,"stress":STRESS,"transfer":TRANSFER,
-        "val3":VALIDATION,"final3":FINAL}
+        "val3":VALIDATION,"diag3":DIAGNOSTIC,"final3":FINAL,"envelope":ENVELOPE}
 BASE={"screen":437681,"test":628011,"sweep":853102,"stress":911407,"transfer":701781,
-      "val3":247278,"final3":980621}
+      "val3":247278,"diag3":876542,"final3":980621,"envelope":538921}
 
 
 def request(case,t):

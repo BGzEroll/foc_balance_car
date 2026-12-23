@@ -1,15 +1,11 @@
 """Validation-based curriculum and atomic checkpoint management, with no action teacher."""
-import copy
-import math
-import os
+import hashlib
+import json
 from pathlib import Path
-import random
+import sys
 import time
 
-import numpy as np
 import torch
-
-from world import World
 
 
 class Journal:
@@ -19,10 +15,13 @@ class Journal:
         self.path.mkdir(parents=True,exist_ok=True)
         self.begin=time.monotonic()
         self.elapsed=0.
-        self.seq=0
+        repo=Path(__file__).resolve().parent
+        files={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(repo.glob("*.py"))}
+        filename="resume_manifest.json" if cfg.resume else "manifest.json"
+        (self.path/filename).write_text(json.dumps(dict(config=vars(cfg),argv=sys.argv,source_sha256=files,
+            torch=torch.__version__,cuda=torch.version.cuda),ensure_ascii=False,indent=2)+"\n")
 
     def write(self,message):
-        import json
         message=dict(message,wall_s=round(self.elapsed+time.monotonic()-self.begin,3))
         with (self.path/"events.jsonl").open("a") as f:
             print(json.dumps(message,allow_nan=False),file=f)
@@ -92,9 +91,15 @@ def criterion(make_world,actor,level,device,stated=False):
     success=living&motion&yaw&standing
     selected=ref[:,0]>.01
     score=(gain[:,0].sum()/ref[:,0].sum().clamp_min(.01)).item()
+    active=ref>.01
+    longitudinal=active[:,0]
+    turning=active[:,1]
     return dict(level=level,n=env.n,alive=float(living.float().mean()),pass_rate=float(success.float().mean()),
                 survival_s=float(life.mean()),
                 v_gain=score,quiet_rms=float(quiet_v.mean()),
+                longitudinal_ok=float(motion[longitudinal].float().mean()) if bool(longitudinal.any()) else 0.,
+                yaw_ok=float(yaw[turning].float().mean()) if bool(turning.any()) else 0.,
+                quiet_ok=float(standing.float().mean()),
                 v_nrmse=float(ratio[selected,0].mean()) if bool(selected.any()) else 0.)
 
 

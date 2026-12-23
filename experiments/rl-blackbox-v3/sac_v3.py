@@ -1,5 +1,6 @@
 """GPU replay SAC. All replay samples come from this experiment's own rollouts."""
 import argparse
+from collections import deque
 import copy
 import math
 import time
@@ -38,13 +39,31 @@ class Replay:
         torch.save(dict(data=[item[:self.size].cpu() for item in self.data],size=self.size,idx=self.idx),temp)
         temp.replace(path)
 
-    def load(self,path):
+    def load(self,path,legacy_discount=1.):
         if not path.exists():
             return
         content=torch.load(path,weights_only=True)
         self.idx,self.size=content["idx"],content["size"]
         for dst,src in zip(self.data,content["data"]):
             dst[:self.size]=src
+        self.data[4][:self.size]*=legacy_discount
+
+
+def multi_step(pending,gamma):
+    x0,p0,a0,r,failed,_,_,end_x,end_p=pending[0]
+    reward=torch.zeros_like(r)
+    discount=torch.zeros_like(r)
+    keep=torch.ones_like(failed)
+    valid=torch.ones_like(failed)
+    for k,(_,_,_,r_,f_,to_,fault_,x_,p_) in enumerate(pending):
+        weight=gamma**k
+        reward+=weight*r_*keep
+        discount=torch.where(keep,gamma*weight*(~f_),discount)
+        end_x=torch.where(keep[:,None],x_,end_x)
+        end_p=torch.where(keep[:,None],p_,end_p)
+        valid&=~(keep&fault_)
+        keep&=~(f_|to_)
+    return x0,p0,a0,reward,discount,valid,end_x,end_p
 
 
 def config():
@@ -64,21 +83,26 @@ def config():
     p.add_argument("--warmup",type=int,default=24000)
     p.add_argument("--updates",type=int,default=1)
     p.add_argument("--update-stride",type=int,default=2)
+    p.add_argument("--nstep",type=int,default=1)
     p.add_argument("--entropy",type=float,default=-1.5)
     p.add_argument("--temperature",type=float,default=.012)
     p.add_argument("--lr",type=float,default=.00035)
     p.add_argument("--std",type=float,default=.15)
+    p.add_argument("--logstd-max",type=float,default=.05)
     p.add_argument("--tau",type=float,default=2.)
     p.add_argument("--level",type=int,default=0)
     p.add_argument("--max-level",type=int,default=5)
     p.add_argument("--domain",action="store_true")
     p.add_argument("--switch",action="store_true")
+    p.add_argument("--frontier",action="store_true")
     p.add_argument("--symmetric",action="store_true")
     p.add_argument("--variant",default="flat")
-    p.add_argument("--reward",choices=("alive","shaped","legacy"),default="alive")
+    p.add_argument("--reward",choices=("alive","shaped","tracking","legacy"),default="alive")
     p.add_argument("--schedule",choices=("fixed","gated"),default="gated")
     p.add_argument("--parent")
     p.add_argument("--resume",action="store_true")
+    p.add_argument("--fresh-critic",action="store_true")
+    p.add_argument("--actor-warm",type=int,default=0)
     return p.parse_args()
 
 
@@ -88,9 +112,9 @@ def run(c):
     torch.set_float32_matmul_precision("high")
     dev=c.device
     def world(n, seed, level, evaluation=False):
-        return World(n,dev,seed,hz=c.hz,level=level,history=c.history,domain=c.domain,
+        return World(n,dev,seed,hz=c.hz,level=level,history=c.history,domain=c.domain and not evaluation,
                      regime="flat" if evaluation else c.schedule,reward=c.reward,
-                     variant=c.variant,switch=c.switch)
+                     variant=c.variant,switch=c.switch,frontier=c.frontier and not evaluation)
     env=world(c.n,c.seed+37,c.level)
     validator=world(96,93371,c.level,True)
     def validation_world(level):
@@ -99,7 +123,7 @@ def run(c):
         validator.reset(torch.ones(validator.n,dtype=torch.bool,device=dev))
         validator.commands()
         return validator
-    actor=Actor(env.dims,c.width,"mlp",c.std,True,c.symmetric).to(dev)
+    actor=Actor(env.dims,c.width,"mlp",c.std,True,c.symmetric,c.logstd_max).to(dev)
     critics=nn.ModuleList([mlp([env.critic_dims+2,c.width,c.width,1],.25) for _ in range(2)]).to(dev)
     target=copy.deepcopy(critics).requires_grad_(False)
     log_temperature=nn.Parameter(torch.tensor(math.log(c.temperature),device=dev))
@@ -112,8 +136,9 @@ def run(c):
     start=0
     if restored:
         actor.load_state_dict(restored["actor"])
-        critics.load_state_dict(restored["critic"])
-        target.load_state_dict(restored["target"])
+        if c.resume or not c.fresh_critic:
+            critics.load_state_dict(restored["critic"])
+            target.load_state_dict(restored["target"])
         if c.resume:
             act_optimizer.load_state_dict(restored["optimizer"])
             val_optimizer.load_state_dict(restored["val_opt"])
@@ -122,8 +147,10 @@ def run(c):
             start=restored["steps"]
             env.phase=restored["level"]
             env.generator.set_state(restored["world_rng"].cpu())
-            replay.load(log.path/"replay.pt")
+            discount=1. if "nstep" in restored["config"] else math.exp(-env.dt/c.tau)
+            replay.load(log.path/"replay.pt",discount)
     gamma=math.exp(-env.dt/c.tau)
+    pending=deque(maxlen=c.nstep)
     transition=torch.zeros((6,),device=dev)
     x,p=env.observe3(True)
     next_eval=start+c.eval_every
@@ -135,7 +162,7 @@ def run(c):
     td=torch.tensor(0.,device=dev)
     for tick,step in enumerate(range(start+c.n,c.steps+c.n,c.n),1):
         with torch.no_grad():
-            if step<=c.warmup:
+            if step<=c.warmup and not c.parent:
                 if tick%interval==1:
                     action=(2*torch.rand_like(action)-1)*.33
             else:
@@ -143,7 +170,12 @@ def run(c):
                 action=(m+torch.randn_like(m)*s.exp()).tanh()
             nx,np_,r,failed,timeout,record=env.controls(action)
             fault=record[:,32]>.5
-            replay.push(x,p,action,r,~failed,~fault,nx,np_)
+            if c.nstep==1:
+                replay.push(x,p,action,r,gamma*(~failed),~fault,nx,np_)
+            else:
+                pending.append((x,p,action,r,failed,timeout,fault,nx,np_))
+                if len(pending)==c.nstep:
+                    replay.push(*multi_step(pending,gamma))
             transition+=torch.stack(((failed&~fault).sum(),fault.sum(),r.sum(),
                                      (record[:,0]*record[:,1]).sum(),record[:,0].square().sum(),
                                      record[:,10:12].abs().mean(1).sum()))
@@ -160,7 +192,7 @@ def run(c):
                     lp=squashed_logp(z,m,s).unsqueeze(-1)
                     xt=torch.cat((next_priv,z.tanh()),dim=-1)
                     qt=torch.minimum(target[0](xt),target[1](xt))-alpha*lp
-                    reference=reward+gamma*boot*qt
+                    reference=reward+boot*qt
                 qa=torch.cat((priv,ap),dim=-1)
                 td=sum((F.smooth_l1_loss(k(qa),reference,reduction="none",beta=.5)*valid).mean() for k in critics)
                 val_optimizer.zero_grad(set_to_none=True)
@@ -168,7 +200,7 @@ def run(c):
                 torch.nn.utils.clip_grad_norm_(critics.parameters(),2.)
                 val_optimizer.step()
                 delay+=1
-                if delay%2==0:
+                if delay%2==0 and step>=c.actor_warm:
                     critics.requires_grad_(False)
                     m,s,_=actor(obs)
                     z=m+torch.randn_like(m)*s.exp()
@@ -205,7 +237,7 @@ def run(c):
                       ent_opt=ent_optimizer.state_dict(),log_temperature=log_temperature.detach(),
                       steps=step,level=env.phase,world_rng=env.generator.get_state(),validation=perf)
             rank=perf["pass_rate"]+env.phase*.25 if guard["pass_rate"]>.65 else perf["pass_rate"]*.1
-            rank+=.001*perf["survival_s"]
+            rank+=.001*perf["survival_s"]+.018*math.exp(-18.*perf["quiet_rms"])*perf["alive"]
             if rank>best:
                 best=rank
                 log.save("best",**snapshot)

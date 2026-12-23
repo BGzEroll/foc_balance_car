@@ -30,8 +30,9 @@ def gravity(q):
 class World(StageCar):
     def __init__(self, n, device, seed, *, hz=200, level=0, domain=False, task=None,
                  orientation="gravity", history=0, regime="gated", reward="alive",
-                 variant="flat", episode_s=5.5, switch=False):
+                 variant="flat", episode_s=5.5, switch=False, frontier=False, common_trials=0, focus="mixed"):
         self.generator = torch.Generator(device=device).manual_seed(seed)
+        self.common_trials=common_trials
         self.ready3 = False
         self.orientation = orientation
         self.phase = level
@@ -39,6 +40,8 @@ class World(StageCar):
         self.reward_style = reward
         self.history_count = history
         self.switch = switch
+        self.frontier = frontier
+        self.focus = focus
         geometry = task
         if task is None and variant != "flat":
             geometry = Task("variant_geometry", "static", variant=variant)
@@ -69,6 +72,9 @@ class World(StageCar):
         self.commands()
 
     def rand(self, *shape):
+        if self.common_trials and shape[0]==self.n:
+            small=torch.rand(self.common_trials,*shape[1:],device=self.device,generator=self.generator)
+            return small.repeat(self.n//self.common_trials,*([1]*(len(shape)-1)))
         return torch.rand(*shape, device=self.device, generator=self.generator)
 
     def reset(self, mask):
@@ -80,7 +86,11 @@ class World(StageCar):
             if self.regime == "gated":
                 # Keep easy tasks in circulation as the hardest strata advance.
                 easy = (self.world_index % 10 >= 7).long()+(self.world_index % 10 >= 9).long()
+                if self.frontier:
+                    ahead=(self.world_index % 10 < 2).long()
+                    easy=easy-ahead
                 phase = (phase-easy).clamp(min=0)
+                phase = phase.clamp(max=len(LEVELS)-1)
             self.challenge = torch.where(mask,phase,self.challenge)
             initial = self.levels[self.challenge]
             tilt = initial[:,0] * self.param[:,0]
@@ -112,8 +122,14 @@ class World(StageCar):
         drive = drive.sign()*(.44*ranges[:,2:4]+.56*drive.abs())
         drive *= random[:,2:]>self.tensor([.22,.35])
         # Fixed mixes include longitudinal-only, yaw-only, coupled, and hold tasks.
-        drive[:,0] *= self.world_index % 13 != 0
-        drive[:,1] *= self.world_index % 7 != 0
+        lane=(self.world_index%self.common_trials)*12//self.common_trials if self.common_trials else self.world_index
+        pattern=lane%12
+        if self.focus=="yaw":
+            drive[:,0] *= (pattern==3)|(pattern>=10)
+            drive[:,1] *= (pattern!=0)&(pattern!=3)
+        else:
+            drive[:,0] *= (pattern>=2)&((pattern<6)|(pattern>=9))
+            drive[:,1] *= pattern>=6
         self.stimulus = torch.where(redraw[:,None],drive,self.stimulus)
         period = ranges[:,4]*(.68+.64*random[:,1])
         self.stimulus_at = torch.where(redraw,self.time+(period/self.dt).long(),self.stimulus_at)
@@ -133,6 +149,13 @@ class World(StageCar):
         heading = self.goal[:,1]-yaw
         if self.orientation == "euler":
             g = torch.stack((p,roll,torch.zeros_like(p)),dim=1)
+        else:
+            sensor0=self.ring[(self.slot-age)%self.tlen,self.lanes]
+            sensor1=self.ring[(self.slot-age-1)%self.tlen,self.lanes]
+            nominal=sensor0+(delay-age)[:,None]*(sensor1-sensor0)
+            dp,dr=p-nominal[:,0],roll-nominal[:,2]
+            g=g+torch.stack((dp*g[:,2],-dr*g[:,2],dr*g[:,1]-dp*g[:,0]),dim=-1)
+            g=torch.nn.functional.normalize(g,dim=1)
         # Only quantities available to an IMU, encoders, power monitor or command source.
         x = torch.column_stack((5*g[:,0],5*g[:,1],g[:,2],pr/2,rr/2,yr/2,
                                v/.30,wd*.08,(self.goal[:,0]-d)/.25,heading.sin(),heading.cos(),
@@ -154,9 +177,15 @@ class World(StageCar):
             self.motion_stage = .20*float(self.phase)
             if self.switch:
                 elapsed=self.time*self.dt
-                scale=torch.where(elapsed>2.2,.68+.12*self.param[:,2],1.)
-                self.strength.copy_(scale[:,None]*self.base_drive)
-                self.delay.copy_(torch.where(elapsed>2.2,.0072,.0035))
+                age=(elapsed-2.3-.94*self.param[:,5]).clamp_min(0.)
+                after=age>0.
+                factor=torch.column_stack((.72+.16*self.param[:,2],.83+.16*self.param[:,3]))
+                self.strength.copy_(torch.where(after[:,None],factor,1.)*self.base_drive)
+                jitter=.00135*(age*14.2+self.param[:,6]).sin()
+                self.delay.copy_(torch.where(after,.0065+.002*self.param[:,7]+jitter,.0035))
+                self.sensor_lag.copy_(torch.where(after,.0063+.002*self.param[:,8]-.5*jitter,.0045))
+                self.tau.copy_(torch.where(after,.0012+.00055*self.param[:,8],.00070))
+                self.voltage.copy_(8.05-(age*(.29+.16*self.param[:,4])).clamp(max=1.55))
         legacy,fall,timeout,_,_,record=super().step(action)
         cmd, v, turn, yaw = record[:,:4].T
         position = (record[:,9]-record[:,8]).abs()
@@ -172,12 +201,23 @@ class World(StageCar):
         if self.reward_style == "legacy":
             reward = legacy*.035
         else:
-            reward = (.26 + .46*progress + .19*rotation + .09*holding)*self.dt*10.
-            if self.reward_style == "shaped":
+            if self.reward_style=="tracking":
+                # These are task costs. Speed dominates in motion, drift and heading at rest.
+                vt=1/(1+(v-cmd).abs()/(.045+.24*cmd.abs()))
+                wy=1/(1+(yaw-turn).abs()/(.21+.24*turn.abs()))
+                still=1/(1+(position/.075).pow(1.5))
+                direction=(cmd.sign()*v/(cmd.abs()+.03)).clamp(0.,1.)
+                demand=(cmd.abs()>.055)
+                tracking=.57*vt+.25*wy+.18*torch.where(quiet,still,direction* demand)
+                reward=(.30+1.15*tracking)*self.dt*10.
+            else:
+                reward = (.26 + .46*progress + .19*rotation + .09*holding)*self.dt*10.
+            if self.reward_style in ("shaped","tracking"):
                 # Dense support objective only during the initial stationary skill.
                 if self.phase<=1:
                     upright = torch.exp(-((1.-gravity(self.q)[:,2])/.024).clamp(0.,20.))
-                    reward += 1.30*upright*quiet*quiet_yaw*self.dt*10.
+                    gain=1.30 if self.reward_style=="shaped" else .55
+                    reward += gain*upright*quiet*quiet_yaw*self.dt*10.
             reward -= fall.float()*2.5
             reward = torch.where(record[:,32]>.5,0.,reward)
         obs,priv = self.observe3(True)

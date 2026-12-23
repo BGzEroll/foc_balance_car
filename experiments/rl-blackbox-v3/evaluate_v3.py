@@ -37,8 +37,9 @@ def load(a):
         if "config" in saved:
             cfg=saved["config"]
             model=Actor(19*(1+cfg["history"]),cfg["width"],cfg.get("kind","mlp"),cfg["std"],"target" in saved,
-                        cfg.get("symmetric",False))
+                        cfg.get("symmetric",False),cfg.get("logstd_max",.05),cfg.get("identify",False))
             model.load_state_dict(saved["actor"])
+            model.disable_ident=a.mode=="no_ident"
             def run(x,h):
                 m,_,h=model(x,h)
                 return m.tanh(),h
@@ -82,6 +83,24 @@ def score(trace,case,dt):
                              ("late", (t>=case.change_s+2)&(t<case.change_s+4))):
             use=window&active
             result[label+"_speed_rmse"]=float(np.sqrt(np.mean((trace[use,1]-references[use,0])**2))) if use.any() else float("nan")
+        result["adaptation_s"]=float("nan")
+        if case.change:
+            size=round(.55/dt)
+            def quality(i):
+                demand=references[i:i+size,0]
+                actual=trace[i:i+size,1]
+                use=np.abs(demand)>.065
+                if use.sum()<size*.40 or not np.isfinite(actual[use]).all():
+                    return np.nan
+                return np.linalg.norm((actual-demand)[use])/np.linalg.norm(demand[use])
+            begin=round(case.change_s/dt)
+            recent=[quality(i) for i in range(max(0,begin-3*size),max(0,begin-size),max(1,size//3))]
+            reference=np.min([q for q in recent if np.isfinite(q)],initial=np.inf)
+            if reference<.85:
+                match=next((i for i in range(begin,len(trace)-2*size,max(1,size//5))
+                            if np.maximum(quality(i),quality(i+size))<min(.85,reference+.13)),None)
+                if match is not None:
+                    result["adaptation_s"]=(match-begin)*dt
         if case.kind=="static":
             result["passed"]=int(result["passed"] and result["quiet_world_speed_rms"]<.035 and result["zero_absolute_path_m"]<.13)
     return result
@@ -119,6 +138,8 @@ def collect(a,case,seed,loaded):
     records=[]
     for j in range(e.horizon):
         elapsed=j*e.dt
+        if isinstance(case,Challenge) and case.bandwidth:
+            e.tau.fill_(1./(2.*np.pi*case.bandwidth))
         if isinstance(case,Challenge) and case.change and elapsed>=case.change_s:
             since=elapsed-case.change_s
             if case.change in ("fade","mixed"):
@@ -158,7 +179,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--name",required=True)
     p.add_argument("--model",type=Path)
-    p.add_argument("--mode",choices=("policy","LQI","LQI_retuned","forget","reset"),default="policy")
+    p.add_argument("--mode",choices=("policy","LQI","LQI_retuned","forget","reset","no_ident"),default="policy")
     p.add_argument("--split",choices=SUITES,default="val3")
     p.add_argument("--case",nargs="+")
     p.add_argument("--out",type=Path,default=Path("runs/eval"))

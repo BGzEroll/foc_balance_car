@@ -8,7 +8,7 @@ import torch
 from torch.nn import functional as F
 
 from coach import Journal, checkpoint, criterion
-from models import Actor, gaussian_kl, mlp, normal_logp
+from models import Actor, gaussian_kl, inherit_actor, mlp, normal_logp
 from world import World
 
 
@@ -24,7 +24,7 @@ def config():
     p.add_argument("--kind",choices=("mlp","gru"),default="mlp")
     p.add_argument("--orientation",choices=("gravity","euler"),default="gravity")
     p.add_argument("--history",type=int,default=0)
-    p.add_argument("--reward",choices=("alive","shaped","legacy"),default="alive")
+    p.add_argument("--reward",choices=("alive","shaped","tracking","legacy"),default="alive")
     p.add_argument("--schedule",choices=("fixed","timed","gated"),default="gated")
     p.add_argument("--level",type=int,default=0)
     p.add_argument("--max-level",type=int,default=5)
@@ -43,6 +43,10 @@ def config():
     p.add_argument("--symmetric",action="store_true")
     p.add_argument("--domain",action="store_true")
     p.add_argument("--switch",action="store_true")
+    p.add_argument("--frontier",action="store_true")
+    p.add_argument("--actor-only-parent",action="store_true")
+    p.add_argument("--identify",action="store_true")
+    p.add_argument("--neutral-command",action="store_true")
     p.add_argument("--variant",default="flat")
     p.add_argument("--parent")
     p.add_argument("--resume",action="store_true")
@@ -55,9 +59,9 @@ def run(c):
     torch.set_float32_matmul_precision("high")
     dev=c.device
     def world(n, seed, level, evaluation=False):
-        return World(n,dev,seed,hz=c.hz,level=level,history=c.history,domain=c.domain,
+        return World(n,dev,seed,hz=c.hz,level=level,history=c.history,domain=c.domain and not evaluation,
                      orientation=c.orientation, regime="flat" if evaluation else c.schedule,
-                     reward=c.reward,variant=c.variant,switch=c.switch)
+                     reward=c.reward,variant=c.variant,switch=c.switch,frontier=c.frontier and not evaluation)
     env=world(c.n,c.seed+37,c.level)
     validator=world(c.validate_worlds,93371,c.level,True)
     def validation_world(level):
@@ -66,7 +70,7 @@ def run(c):
         validator.reset(torch.ones(validator.n,dtype=torch.bool,device=dev))
         validator.commands()
         return validator
-    actor=Actor(env.dims,c.width,c.kind,c.std,symmetric=c.symmetric).to(dev)
+    actor=Actor(env.dims,c.width,c.kind,c.std,symmetric=c.symmetric,identify=c.identify).to(dev)
     value=mlp([env.critic_dims,c.width,c.width,1],.25).to(dev)
     params=list(actor.parameters())+list(value.parameters())
     optimizer=torch.optim.Adam(params,lr=c.lr,eps=1e-5,fused=dev=="cuda")
@@ -80,14 +84,19 @@ def run(c):
     recent_bad=0
     rejected=0
     if restore:
-        actor.load_state_dict(restore["actor"])
-        value.load_state_dict(restore["critic"])
+        if c.actor_only_parent and not c.resume:
+            inherit_actor(actor,restore)
+        else:
+            actor.load_state_dict(restore["actor"])
+            value.load_state_dict(restore["critic"])
         if c.resume:
             optimizer.load_state_dict(restore["optimizer"])
             start=restore["steps"]
             env.phase=restore["level"]
             env.generator.set_state(restore["world_rng"].cpu())
             max_rank=restore.get("max_rank",-1.)
+    if c.neutral_command and not c.resume:
+        actor.neutralize_command_columns()
     lr=optimizer.param_groups[0]["lr"]
     x,p=env.observe3(True)
     hidden=actor.state(c.n,dev)
@@ -149,30 +158,34 @@ def run(c):
         def prediction(ids):
             a,b=index(ids)
             if contiguous:
-                m,s=actor.sequence(X[a,b],Hidden[a[0],b],R[a,b])
+                m,s,predict=actor.sequence(X[a,b],Hidden[a[0],b],R[a,b])
             else:
                 m,s,_=actor(X[a,b])
-            return a,b,m,s
+                predict=None
+            return a,b,m,s,predict
         kl=0.
         for _ in range(3 if not contiguous else 2):
             if c.rollback:
                 backup=[p.detach().clone() for p in params]
                 old_opt=copy.deepcopy(optimizer.state_dict())
             for subset in torch.randperm(blocks,device=dev).split(c.minibatch//L):
-                a,b,m,s=prediction(subset)
+                a,b,m,s,predict=prediction(subset)
                 weight=weights[a,b]
                 ratio=(normal_logp(Z[a,b],m,s)-old[a,b]).exp()
                 advantage=adv[a,b]
                 objective=torch.minimum(advantage*ratio,advantage*ratio.clamp(.82,1.18))
                 output=value(P[a,b]).squeeze(-1)
                 critic=F.smooth_l1_loss(output,target[a,b],reduction="none",beta=.45)
-                loss=((-.01*s.mean(-1)-objective+.6*critic)*weight).sum()/weight.sum().clamp_min(1)
+                objective=-.01*s.mean(-1)-objective+.6*critic
+                if predict is not None:
+                    objective+=.24*(predict-P[a,b][...,-4:]).square().mean(-1)
+                loss=(objective*weight).sum()/weight.sum().clamp_min(1)
                 optimizer.zero_grad(set_to_none=True)
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(params,.70)
                 optimizer.step()
             with torch.no_grad():
-                a,b,mu,logstd=prediction(probe)
+                a,b,mu,logstd,_=prediction(probe)
                 kl=float((gaussian_kl(M[a,b],S[a,b],mu,logstd)*weights[a,b]).mean())
             if not math.isfinite(kl) or kl>c.kl:
                 if c.rollback:
