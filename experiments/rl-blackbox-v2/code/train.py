@@ -57,7 +57,13 @@ def train(a):
     t.set_num_threads(2);t.manual_seed(a.seed)
     t.set_float32_matmul_precision("high")
     env=StageCar(a.n,a.device,history=a.history,randomize=a.domain,legacy_reward=a.reward=="legacy")
+    env.responsive=a.reward=="responsive"
+    if a.mix_curriculum:
+        env.curriculum_mix=(.35+1.95*t.linspace(0,1,a.n,device=a.device)).clamp(max=1.)
     net=Policy(env.dims,env.critic_dims,a.width,a.arch,a.std).to(a.device)
+    if a.init_pt:
+        source=t.load(a.init_pt,map_location=a.device,weights_only=False)["model"]
+        net.load_state_dict({k:v for k,v in source.items() if not k.startswith("critic.") and k!="logstd"},strict=False)
     if a.init:
         weights=np.load(a.init)
         with t.no_grad():
@@ -68,12 +74,14 @@ def train(a):
     opt=t.optim.Adam(net.parameters(),lr=a.lr,fused=a.device=="cuda",eps=1e-5)
     path=ROOT/"models"/a.name
     path.mkdir(parents=True,exist_ok=True)
-    before=0
+    before=0; elapsed=0.
     if a.resume:
         restore=t.load(path/"last.pt",weights_only=False,map_location=a.device)
         net.load_state_dict(restore["model"])
         opt.load_state_dict(restore["optim"])
         before=restore["steps"]
+        elapsed=restore.get("wall_s",0.)
+        anchor=restore.get("anchor",anchor)
         t.set_rng_state(restore["rng"].cpu())
         if a.device=="cuda":t.cuda.set_rng_state(restore["cuda_rng"].cpu())
     H,n=a.horizon,a.n
@@ -84,13 +92,12 @@ def train(a):
     resets=t.zeros((H,n),device=a.device,dtype=t.bool)
     falls=t.zeros_like(resets);ta=empty(H,n)
     err=empty(H,n);response=empty(H,n);active=empty(H,n);yaw_err=empty(H,n)
-    sd0=a.std
     h=net.state(n,a.device)
     obs,priv=env.observe(True)
     gamma=math.exp(-env.dt/1.75);lam=math.exp(-env.dt/.30)
     steps=H*n
     epochs=2 if a.arch!="mlp" else 3
-    lr=a.lr
+    lr=opt.param_groups[0]["lr"]
     start=time.monotonic()
     fields=("steps","wall_s","sps","r","falls_per_1000","moving_rmse","command_projection","turn_rmse",
             "kl","critic_ev","std","lr","torch_reserved_mib","backend_fault_total","anchor_weight")
@@ -99,8 +106,8 @@ def train(a):
         if not before:writer.writeheader()
         for step in range(before+steps,a.steps+steps,steps):
             mark=time.monotonic()
-            env.motion_stage=min(1.,(.15 if a.init else 0.)+step/a.curriculum)
-            env.effort_weight=.025*max(0,min(1.,(step-a.steps*.68)/(a.steps*.32))) if a.reward=="motion" else 0.
+            env.motion_stage=min(1.,(.15 if a.init or a.init_pt else 0.)+step/a.curriculum)
+            env.effort_weight=.025*max(0,min(1.,(step-a.steps*.68)/(a.steps*.32))) if a.reward!="legacy" else 0.
             with t.no_grad():
                 for j in range(H):
                     x[j]=obs;y[j]=priv;hidden[j]=h
@@ -167,7 +174,7 @@ def train(a):
             if kl>.018:lr=max(a.lr*.18,lr*.75)
             if kl<.006:lr=min(a.lr,lr*1.045)
             opt.param_groups[0]["lr"]=lr
-            record=dict(steps=step,wall_s=time.monotonic()-start,sps=steps/(time.monotonic()-mark),
+            record=dict(steps=step,wall_s=elapsed+time.monotonic()-start,sps=steps/(time.monotonic()-mark),
                 r=float(reward.mean())/.045,falls_per_1000=1000*float(falls.float().mean()),
                 moving_rmse=float((err.sum()/active.sum().clamp_min(1)).sqrt()),
                 command_projection=float(response.sum()/ta.sum().clamp_min(1)),turn_rmse=float(yaw_err.mean().sqrt()),
@@ -179,19 +186,21 @@ def train(a):
             if index%a.save_every==0 or index==1 or step>=a.steps:
                 checkpoint=dict(model=net.state_dict(),optim=opt.state_dict(),
                                 rng=t.get_rng_state(),cuda_rng=t.cuda.get_rng_state() if a.device=="cuda" else None,
-                                args=vars(a),steps=step)
+                                args=vars(a),steps=step,wall_s=record["wall_s"],anchor=anchor)
                 tmp=path/"writing.tmp"
                 t.save(checkpoint,tmp)
                 tmp.replace(path/f"step-{step}.pt")
                 last=path/"last.pt"
-                last.unlink(missing_ok=True)
-                last.symlink_to(f"step-{step}.pt")
+                link=path/"writing-link"
+                link.unlink(missing_ok=True)
+                link.symlink_to(f"step-{step}.pt")
+                link.replace(last)
 
 def parser():
     p=argparse.ArgumentParser()
     p.add_argument("--name",required=True)
     p.add_argument("--arch",choices=("mlp","gru","adapt"),default="mlp")
-    p.add_argument("--reward",choices=("motion","legacy"),default="motion")
+    p.add_argument("--reward",choices=("motion","legacy","responsive"),default="motion")
     p.add_argument("--device",default="cuda")
     p.add_argument("--seed",type=int,default=101)
     p.add_argument("--n",type=int,default=1536)
@@ -206,9 +215,11 @@ def parser():
     p.add_argument("--std",type=float,default=.16)
     p.add_argument("--lr",type=float,default=.00025)
     p.add_argument("--init",type=Path)
+    p.add_argument("--init-pt",type=Path)
     p.add_argument("--anchor",type=float,default=0.)
     p.add_argument("--anchor-steps",type=int,default=4500000)
     p.add_argument("--domain",action="store_true")
+    p.add_argument("--mix-curriculum",action="store_true")
     p.add_argument("--resume",action="store_true")
     return p
 if __name__=="__main__":train(parser().parse_args())

@@ -43,6 +43,8 @@ class StageCar(Car):
     def __init__(self,n,device,history=0,task=None,randomize=False,legacy_reward=False):
         self.task=task;self.legacy_reward=legacy_reward
         self.motion_stage=0.;self.effort_weight=0.
+        self.responsive=False
+        self.curriculum_mix=1.
         self.contacts_ready=False
         self.backend_fault_count=t.zeros((),device=device,dtype=t.long)
         super().__init__(n,device,.005,history,evaluation=task is not None,variant=task.variant if task else "flat",
@@ -65,6 +67,9 @@ class StageCar(Car):
         self.strength=self.tensor(np.ones((n,2)))
         self.voltage=self.tensor(np.full(n,8.19))
         self.sensor_lag=self.tensor(np.full(n,.0045))
+        if task:
+            self.wheel_ring=t.zeros(self.tlen,n,2,device=device)
+            self.wheel_obs=t.zeros(n,2,device=device)
         self.scale_true=self.tensor([4,1,4,1,1,4])
         if device=="cuda":
             from car_env import mw,wp
@@ -155,6 +160,9 @@ class StageCar(Car):
         self.imu=t.where(mask[:,None],initial[:,:6],self.imu)
         self.goal=t.where(mask[:,None],initial[:,[7,4]],self.goal)
         self.ring=t.where(mask[None,:,None],initial[None],self.ring)
+        if self.task:
+            self.wheel_ring[:,mask]=q[mask,7:9]
+            self.wheel_obs[mask]=q[mask,7:9]
         self.contact_run=t.where(mask,0.,self.contact_run)
         self.had_wheels=self.had_wheels&~mask
         if self.device=="cuda":
@@ -181,14 +189,20 @@ class StageCar(Car):
         tm=self.time*self.dt
         p=self.param
         mode=(5*(p[:,6]+1)).long().clamp(0,9)
-        amp=(.18+.42*self.motion_stage)*p[:,2]
-        phase=(tm-.5)/(.30+(.75-.35*self.motion_stage)*(1+p[:,5]))
+        level=self.motion_stage*self.curriculum_mix
+        amp=(.18+.42*level)*p[:,2]
+        if self.responsive:
+            amp=(.24+.47*level)*p[:,2]
+        phase=(tm-.5)/(.30+(.75-.35*level)*(1+p[:,5]))
         square=amp*t.where(phase.floor().long()%2==0,1.,-1.)
-        sine=amp*t.sin((tm-.5)*(2.8+6*self.motion_stage*(1+p[:,7])))
+        if self.responsive:
+            sustained=.7+(1.-.73*level)*(1+p[:,5])
+            square=amp*t.where(((tm-.5)/sustained).floor().long()%2==0,1.,-1.)
+        sine=amp*t.sin((tm-.5)*(2.8+6*level*(1+p[:,7])))
         step=amp*t.where(tm<2.55,1.,0.)
         v=t.where(mode<4,square,t.where(mode<6,sine,step))
         v*=((tm>.5)&(tm<4.7)&(mode!=9))
-        w=(.8+2.30*self.motion_stage)*p[:,3]*t.where(mode==9,1.,t.sin(tm*(2+p[:,0])))
+        w=(.8+2.30*level)*p[:,3]*t.where(mode==9,1.,t.sin(tm*(2+p[:,0])))
         w*=((tm>.57)&(tm<4.65)&(mode>=4))
         self.cmd=t.column_stack((v,w))
 
@@ -243,7 +257,12 @@ class StageCar(Car):
         self.last2,self.request=self.request,raw
         self.ctrl[:]=self.strength*(KT/self.dt)*moment
         self.external.zero_()
-        if self.task and self.task.push:
+        if self.task and self.task.name=="long_disturb":
+            q=self.time*self.dt
+            scale=(q.remainder(3.13)<.043)*(q>1.4)*self.task.push*t.cos(q*2.3)
+            self.external[:,self.chassis,0]=scale
+            self.external[:,self.chassis,1]=.44*scale
+        elif self.task and self.task.push:
             q=self.time*self.dt
             scale=((q>=2.24)&(q<2.29)).float()*self.task.push
             self.external[:,self.chassis,1 if self.task.name=="side_impulse" else 0]=scale
@@ -281,6 +300,11 @@ class StageCar(Car):
         near=self.ring[(self.slot-lo)%self.tlen,self.lanes]
         far=self.ring[(self.slot-lo-1)%self.tlen,self.lanes]
         aged=near+(k-lo)[:,None]*(far-near)
+        if self.task:
+            self.wheel_ring[self.slot]=self.q[:,7:9]
+            near_wheel=self.wheel_ring[(self.slot-lo)%self.tlen,self.lanes]
+            far_wheel=self.wheel_ring[(self.slot-lo-1)%self.tlen,self.lanes]
+            self.wheel_obs=near_wheel+(k-lo)[:,None]*(far_wheel-near_wheel)
         noise=(self.rand(self.n,6)-.5)*self.sigma*(2.8 if self.task and self.task.delay>.008 else 1.)
         self.imu=aged[:,:6]+noise
         self.est=t.cat((self.imu,aged[:,6:]),1)
@@ -315,7 +339,10 @@ class StageCar(Car):
         else:
             # Upright pitch is not an objective. At motion, tracking costs dominate.
             # Position and heading reward hold only when the requested axis is quiet.
-            reward=1.8-2.6*ve.square().clamp(max=7)-1.10*we.square().clamp(max=7)
+            if self.responsive:
+                reward=2.0-4.6*((ve.square()+.04).sqrt()-.2)-1.8*((we.square()+.04).sqrt()-.2)
+            else:
+                reward=1.8-2.6*ve.square().clamp(max=7)-1.10*we.square().clamp(max=7)
             reward-=.62*quiet*err.square().clamp(max=6)
             reward-=.36*(cmd[:,1].abs()<.15)*(heading/.60).square().clamp(max=6)
             reward-=self.effort_weight*(effort+slew)

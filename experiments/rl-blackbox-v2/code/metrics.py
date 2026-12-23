@@ -67,6 +67,15 @@ def score(raw,task,dt):
             if np.isfinite(hit):
                 brake_time=float(hit*dt)
                 brake_distance=float(np.linalg.norm(seg[int(hit),14:16]-seg[0,14:16]))
+    reversals=np.flatnonzero(np.r_[False,u[:-1,0]*u[1:,0]<-.004])
+    crossed=[]
+    reversal_windows=0
+    for i in reversals:
+        end=min(len(z),i+round(.8/dt))
+        if end<=i:continue
+        reversal_windows+=1
+        hit=np.flatnonzero(np.sign(u[i,0])*z[i:end,1]>=.05)
+        if len(hit):crossed.append(float(hit[0]*dt))
     settled=np.isfinite(brake_time)
     contact=z[:,31]>.5 if z.shape[1]>=32 else np.zeros(len(z),bool)
     recovery=np.nan
@@ -117,9 +126,14 @@ def score(raw,task,dt):
         phase_lag_deg=phase,sine_gain=amp,step_t50_s=rv,step_hit=nh,step_attempts=na,overshoot_m_s=overs,
         turn_t50_s=rv_y,turn_hit=nh_y,turn_attempts=na_y,turn_overshoot_rad_s=overs_y,
         brake_distance_m=brake_distance,brake_settle_s=brake_time,
+        reversal_cross_s=float(np.median(crossed)) if crossed else np.nan,
+        reversal_cross_count=len(crossed),reversal_windows=reversal_windows,
         position_error_m=position_error,max_progress_m=float(z[:,14].max()),world_x_final=final_x,
         commanded_distance_m=target_x,heading_error_rad=yaw_error,path_m=path,
         course_sections=len(bands),course_finished=int(course_end),recovery_s=recovery,
         tilt_peak_deg=float(np.degrees(np.abs(z[:,4]).max())),tilt_rms_deg=float(np.degrees(rms(z[:,4]))),
+        roll_peak_deg=float(np.degrees(np.abs(z[:,5]).max())),roll_rms_deg=float(np.degrees(rms(z[:,5]))),
+        heading_rms_rad=rms(np.arctan2(np.sin(hd-np.cumsum(u[:len(z),1])*dt),np.cos(hd-np.cumsum(u[:len(z),1])*dt))),
         contact_seconds=float(contact.sum()*dt),numerical_failure=int(z.shape[1]>32 and z[:,32].max()>.5),peak_iq_A=float(np.max(np.abs(z[:,10:12]))),
+        current_near_rail=float(np.mean(np.abs(z[:,10:12])>=3.95)),current_slew_A_s=rms(np.diff(z[:,10:12],axis=0)/dt),
         iq2_A2s=float(np.square(z[:,10:12]).sum()*dt))

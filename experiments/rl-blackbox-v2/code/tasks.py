@@ -50,6 +50,12 @@ VALID=[
     Task("recover_val","recovery",tilt=.47,omega=.45),
     Task("load_val","payload",variant="dr2",amplitude=.24,period=1.6,tier="covered"),
 ]
+SCREEN=VALID+[
+    Task("combined_screen","combined",amplitude=.33,period=1.18,turn=1.55),
+    Task("reverse_screen","reverse",amplitude=.24,period=1.16),
+    Task("terrain_screen","bumps",variant="bumps",amplitude=.21,tier="interpolation"),
+    Task("drive_screen","latency",amplitude=.22,period=1.72,delay=.0072,voltage=6.9,kt=.82,tier="covered"),
+]
 TEST=[
     Task("static","static"),Task("step","step",amplitude=.32),
     Task("hard_step","step",amplitude=.54,tier="limit"),Task("brake","brake",amplitude=.43),
@@ -74,5 +80,9 @@ TEST=[
 SWEEP=[Task(f"scan_{a:.2f}_{hz:.2f}","sine",amplitude=a,period=1/hz,duration=8.,
             tier="limit" if a*hz>.36 else "boundary")
        for a in (.16,.30,.46,.62) for hz in (.25,.50,.85,1.25,1.75)]
+STRESS=[Task(f"drive_{delay}_{kt}","combined",amplitude=.23,period=2.1,turn=1.05,
+             delay=delay*.001,kt=kt*.01,voltage=6.8,tier="parameter_scan")
+        for delay in (2,5,9) for kt in (70,85,100)]
+STRESS.append(Task("long_disturb","long",amplitude=.28,period=1.55,turn=1.35,push=1.9,duration=30.))
 COURSE_BANDS=((.18,.40),(.45,.65),(.71,.95),(1.03,1.29))
 COURSE_END=1.46

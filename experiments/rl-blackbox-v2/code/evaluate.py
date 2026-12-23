@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import torch as t
 from plant import ROOT,StageCar,LEGACY
-from tasks import TEST,VALID,SWEEP,command
+from tasks import TEST,VALID,SCREEN,SWEEP,STRESS,command
 from metrics import score
 from train import Policy
 from ppo import Net
@@ -37,7 +37,7 @@ class Reference:
                               delimiter=",",dtype=np.float32)
     def run(self,e):
         x=e.est.numpy()
-        wheel=np.ascontiguousarray(e.q[:,7:9].numpy())
+        wheel=np.ascontiguousarray(e.wheel_obs.numpy())
         a=np.empty((e.n,2),np.float32)
         g=self.g.ctypes.data if self.g is not None and e.task.variant=="payload" else None
         for i,s in enumerate(self.state):
@@ -89,7 +89,9 @@ def collect(model,name,task,n,seed,mode):
     else:base=Reference(n,mode=="retuned",mode!="nodob")
     obs,_=e.observe(True)
     data=[]
-    for _ in range(e.horizon):
+    for tick in range(e.horizon):
+        if hidden is not None and (mode=="forget" or (mode=="reset_mid" and tick==round(3.1/e.dt))):
+            hidden.zero_()
         a=base.run(e) if base else act(obs)
         _,f,_,obs,_,record=e.step(a)
         data.append(record.clone())
@@ -110,15 +112,15 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--name",required=True);p.add_argument("--model",type=Path)
     p.add_argument("--n",type=int,default=8)
-    p.add_argument("--split",choices=("test","valid","sweep"),default="test")
-    p.add_argument("--mode",choices=("dob","nodob","retuned","still","weak"),default="dob")
+    p.add_argument("--split",choices=("test","valid","screen","sweep","stress"),default="test")
+    p.add_argument("--mode",choices=("dob","nodob","retuned","still","weak","forget","reset_mid"),default="dob")
     p.add_argument("--case",nargs="+")
     p.add_argument("--no-traces",action="store_true")
     opt=p.parse_args()
     t.set_num_threads(1)
-    suite={"valid":VALID,"test":TEST,"sweep":SWEEP}[opt.split]
+    suite={"valid":VALID,"screen":SCREEN,"test":TEST,"sweep":SWEEP,"stress":STRESS}[opt.split]
     selected=set(opt.case or [s.name for s in suite])
-    base_seed={"test":628011,"valid":437681,"sweep":853102}[opt.split]
+    base_seed={"test":628011,"valid":437681,"screen":437681,"sweep":853102,"stress":911407}[opt.split]
     rows=[];data={}
     for j,task in enumerate(suite):
         if task.name not in selected:continue

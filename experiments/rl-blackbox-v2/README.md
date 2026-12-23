@@ -7,6 +7,8 @@
 - plant.py 在原 CAD 接触模型上用车身实际碰撞和驻留判定失败。传输延迟与 q 轴电流滞后分开建模，对插入控制拍中的电流响应计算平均扭矩。Warp 错误与车体失稳单独记录。
 - train.py 支持 MLP、流式 GRU 和辅助隐变量估计。GRU rollout 跨拍保留状态，episode 边界清零，PPO 按连续块截断反传。奖励仅在训练。
 - evaluate.py 只以编码器、IMU、目标命令和训练权重运行 Actor。仿真真实世界位移用在评分端。原 LQI C++ 控制核心单独运行。preview.py 是有未来指令的线性受约束参考，不是车体上界或部署控制器。
+- imitate.py 和 imitate_gru.py 采集有因果观测的教师动作。在学习完成后部署接口只保留 Actor。direct_teacher.py 中教师能访问仿真中延迟前的状态，最终 Actor 的观测保持有延迟。
+- render.py 用已记录的求解器姿态重新绘制时序对照，summary.py 由原始轨迹重算汇总统计与曲线。
 
 ## 复现
 
@@ -16,10 +18,12 @@
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 python tests/test_contract.py
 python code/evaluate.py --name still_audit --mode still --no-traces
-python code/evaluate.py --name LQI_v2_test
+python code/evaluate.py --name LQI_matched
 python code/train.py --name gru_pair202 --seed 202 --arch gru --width 96 \
   --domain --chunk 32 --n 1536 --horizon 96 --batch 6144 --steps 11000000
-python code/select_checkpoint.py gru_pair202
+python code/select_checkpoint.py gru_pair202 --split screen --n 3 --candidates 0
 ```
 
-读取 runs/selected_gru_pair202.json 里的 picked.checkpoint，再用 evaluate.py 的 --model 参数运行 test。不能用测试集指标选择检查点。重复训练使用检查点中 args 字段的命令参数。续训使用同名目录、--resume 和目标 --steps，恢复优化器和 RNG 后重新采样环境。随机状态和优化器与各训练检查点一起保留。CPU/WSL 之间可用 FOCBAL_MODEL 指向原 CAD 模型 XML。上一阶段的 LQI 与模型来源是外部依赖，不需要复制固件或刷写小车。
+从 `runs/selected_screen_gru_pair202.json` 取 `picked.checkpoint` 并作为 `evaluate.py --model` 参数运行 `test`。`screen` 保留旧验证任务，加入高速反拨、复合命令、接缝以及低电压/时延验证。`test` 和 `sweep` 使用独立种子。`stress` 扫描延迟和力矩常数组合，并复测 30 s 周期受扰。
+
+重复训练使用检查点中 `args` 字段的参数。续训使用相同训练参数、同名目录及 `--resume`，可增加目标 `--steps`。旧版检查点保留优化器和随机数状态，新增检查点同时保留模仿锚点和累计耗时。续训会重新采样环境和循环隐状态。CPU/WSL 之间用 `FOCBAL_MODEL` 指向原 CAD 模型 XML。重新计算曲线使用 `python code/summary.py --primary 方法名`。`evaluate.py --mode forget` 每拍清空循环隐状态，`reset_mid` 在 3.1 s 清空一次；同名场景使用相同种子和扰动。

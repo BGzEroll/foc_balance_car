@@ -1,4 +1,5 @@
 """Behavior cloning / DAgger from the historical LQI approximation, used only to initialize PPO."""
+import argparse
 import csv
 import numpy as np
 import torch as t
@@ -6,14 +7,23 @@ from plant import ROOT,StageCar
 from train import Policy
 from teacher import Teacher
 
+p=argparse.ArgumentParser()
+p.add_argument("--name",default="expert_init")
+p.add_argument("--teacher",choices=("legacy","direct"),default="legacy")
+args=p.parse_args()
 t.manual_seed(2918)
 t.set_num_threads(2)
 env=StageCar(448,"cuda",history=3,randomize=True)
-expert=Teacher(env)
+if args.teacher=="direct":
+    from direct_teacher import DirectTeacher
+    expert=DirectTeacher(env)
+    env.responsive=True
+else:
+    expert=Teacher(env)
 net=Policy(env.dims,env.critic_dims,192,"mlp",.09).cuda()
 opt=t.optim.Adam(net.actor.parameters(),lr=.0009,fused=True)
 preds=[];refs=[]
-dest=ROOT/"models"/"expert_init"
+dest=ROOT/"models"/args.name
 dest.mkdir(parents=True,exist_ok=True)
 expert.reset(t.ones(env.n,dtype=t.bool,device="cuda"))
 ob,_=env.observe(True)
