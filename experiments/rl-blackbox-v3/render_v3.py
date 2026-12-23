@@ -27,6 +27,7 @@ TITLES={"hard_step":"高速阶跃与往返","rapid_reverse":"快速反拨","comb
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--panel",action="append",required=True,help="中文名称=轨迹 NPZ")
+    p.add_argument("--override",action="append",default=[],help="场景:栏索引:中文名称:轨迹NPZ")
     p.add_argument("--scenes",nargs="+",required=True)
     p.add_argument("--font",required=True)
     p.add_argument("--output",type=Path,required=True)
@@ -37,6 +38,10 @@ def main():
     for item in a.panel:
         label,path=item.split("=",1)
         panels.append((label,np.load(path),path))
+    overrides={}
+    for item in a.override:
+        case,slot,label,path=item.split(":",3)
+        overrides[case,int(slot)]=(label,np.load(path),path)
     pwidth=(width-44-18*(len(panels)-1))//len(panels)
     ph=805;top=145
     headline=ImageFont.truetype(a.font,54)
@@ -96,7 +101,8 @@ def main():
         start,end=map(float,window.split(":")) if window else (0.,task.duration)
         label=TITLES.get(key,key)
         rows=[]
-        for name,data,path in panels:
+        for panel,default in enumerate(panels):
+            name,data,path=overrides.get((key,panel),default)
             tr=data[key][0]
             dt=float(data["dt"])
             meta=score(tr,task,dt)
@@ -118,12 +124,14 @@ def main():
                         font=font,fill=colors[k%len(colors)])
                 dr.text((x,960),f"v {z[1]:+.2f} / {z[0]:+.2f} m/s    Iq {z[10]:+.2f}/{z[11]:+.2f} A",
                         font=mini,fill="#e7edf6")
-                dr.text((x,997),f"俯仰 {np.degrees(z[4]):+.1f}°    世界 X {z[14]:+.2f} m",font=mini,fill="#e7edf6")
+                lean=np.degrees(np.arccos(np.clip(1-2*np.square(z[18:20]).sum(),-1,1)))
+                dr.text((x,997),f"车身倾角 {lean:.1f}°    世界 X {z[14]:+.2f} m",font=mini,fill="#e7edf6")
                 series(dr,tr,i,x,1040,(0,1),.75,dt,colors[k%len(colors)],"速度命令与世界速度")
                 series(dr,tr,i,x,1167,(2,3),3.2,dt,colors[k%len(colors)],"偏航命令与实际转速")
                 series(dr,tr,i,x,1295,(10,11),4.,dt,colors[k%len(colors)],"左右 Iq")
             send(canvas)
-        records.append(dict(case=key,start=start,end=end))
+        records.append(dict(case=key,start=start,end=end,
+            traces=[overrides.get((key,i),source)[2] for i,source in enumerate(panels)]))
         print(key,frames,round(time.monotonic()-begin,2),gpu,flush=True)
     pproc.stdin.close()
     if pproc.wait():

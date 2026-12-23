@@ -65,6 +65,8 @@ def score(trace,case,dt):
     metrics.command=request
     result=metrics.score(trace,case,dt)
     metrics.command=saved
+    body_up=1.-2.*np.sum(np.square(trace[:,18:20]),axis=1)
+    result["body_lean_peak_deg"]=float(np.degrees(np.arccos(np.clip(np.nanmin(body_up),-1.,1.))))
     if isinstance(case,Challenge):
         t=np.arange(len(trace))*dt
         keep=np.isfinite(trace[:,14])

@@ -21,10 +21,10 @@ def config():
     p.add_argument("--n",type=int,default=1024)
     p.add_argument("--hz",type=int,choices=(50,100,200),default=200)
     p.add_argument("--width",type=int,default=128)
-    p.add_argument("--kind",choices=("mlp","gru"),default="mlp")
+    p.add_argument("--kind",choices=("mlp","gru","rma"),default="mlp")
     p.add_argument("--orientation",choices=("gravity","euler"),default="gravity")
     p.add_argument("--history",type=int,default=0)
-    p.add_argument("--reward",choices=("alive","shaped","tracking","legacy"),default="alive")
+    p.add_argument("--reward",choices=("alive","shaped","tracking","long_tracking","legacy"),default="alive")
     p.add_argument("--schedule",choices=("fixed","timed","gated"),default="gated")
     p.add_argument("--level",type=int,default=0)
     p.add_argument("--max-level",type=int,default=5)
@@ -46,6 +46,9 @@ def config():
     p.add_argument("--frontier",action="store_true")
     p.add_argument("--actor-only-parent",action="store_true")
     p.add_argument("--identify",action="store_true")
+    p.add_argument("--identify-weight",type=float,default=.24)
+    p.add_argument("--focus",choices=("mixed","yaw","brake","periodic"),default="mixed")
+    p.add_argument("--episode-seconds",type=float,default=5.5)
     p.add_argument("--neutral-command",action="store_true")
     p.add_argument("--variant",default="flat")
     p.add_argument("--parent")
@@ -54,6 +57,8 @@ def config():
 
 
 def run(c):
+    if c.kind=="rma":
+        c.identify=True
     torch.manual_seed(c.seed)
     torch.set_num_threads(1)
     torch.set_float32_matmul_precision("high")
@@ -62,7 +67,10 @@ def run(c):
     def world(n, seed, level, evaluation=False):
         return World(n,dev,seed,hz=c.hz,level=level,history=c.history,domain=c.domain and not evaluation,
                      orientation=c.orientation, regime="flat" if evaluation else c.schedule,
-                     reward=c.reward,variant=c.variant,switch=c.switch,frontier=c.frontier and not evaluation)
+                     reward=c.reward,variant=c.variant,switch=c.switch,frontier=c.frontier and not evaluation,
+                     focus="mixed" if evaluation else c.focus,
+                     episode_s=c.episode_seconds,
+                     short_mix=c.episode_seconds>8. and not evaluation)
     env=world(c.n,c.seed+37,c.level)
     validator=world(c.validate_worlds,93371,c.level,True)
     def validation_world(level):
@@ -102,7 +110,7 @@ def run(c):
     x,p=env.observe3(True)
     hidden=actor.state(c.n,dev)
     H=c.horizon; N=c.n
-    if H%c.chunk and c.kind=="gru":
+    if H%c.chunk and c.kind!="mlp":
         raise ValueError("Rollout length must be divisible by recurrent chunk size")
     def zeros(*shape):
         return torch.zeros(H,N,*shape,device=dev)
@@ -146,7 +154,7 @@ def run(c):
             spread=((A-avg).square()*weights).sum()/count
             adv=(A-avg)/(spread.sqrt()+1.e-6)
             old=normal_logp(Z,M,S)
-        contiguous=c.kind=="gru"
+        contiguous=c.kind!="mlp"
         L=c.chunk if contiguous else 1
         blocks=H*N//L
         probe=torch.arange(0,blocks,max(1,blocks//768),device=dev)
@@ -179,7 +187,7 @@ def run(c):
                 critic=F.smooth_l1_loss(output,target[a,b],reduction="none",beta=.45)
                 objective=-.01*s.mean(-1)-objective+.6*critic
                 if predict is not None:
-                    objective+=.24*(predict-P[a,b][...,-4:]).square().mean(-1)
+                    objective+=c.identify_weight*(predict-P[a,b][...,-4:]).square().mean(-1)
                 loss=(objective*weight).sum()/weight.sum().clamp_min(1)
                 optimizer.zero_grad(set_to_none=True)
                 loss.backward()

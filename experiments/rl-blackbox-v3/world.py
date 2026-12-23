@@ -38,7 +38,8 @@ def limit_torch(device):
 class World(StageCar):
     def __init__(self, n, device, seed, *, hz=200, level=0, domain=False, task=None,
                  orientation="gravity", history=0, regime="gated", reward="alive",
-                 variant="flat", episode_s=5.5, switch=False, frontier=False, common_trials=0, focus="mixed"):
+                 variant="flat", episode_s=5.5, switch=False, frontier=False, common_trials=0, focus="mixed",
+                 short_mix=False):
         self.generator = torch.Generator(device=device).manual_seed(seed)
         self.common_trials=common_trials
         self.gpu_duty=float(os.getenv("FOCBAL_GPU_DUTY","1")) if device=="cuda" else 1.
@@ -60,12 +61,22 @@ class World(StageCar):
         self.task = task
         self.dt = 1. / hz
         self.m = round(self.dt / .001)
+        length=max(self.tlen,round(.025*history/self.dt)+2)
+        if length>self.tlen:
+            self.tlen=length
+            self.ring=torch.zeros((length,n,10),device=device)
+            self.history_ring=torch.zeros((length,n,16),device=device)
+            if task:
+                self.wheel_ring=torch.zeros((length,n,2),device=device)
         if task:
             at = np.arange(round(task.duration/self.dt)+4) * self.dt
             from tasks import command
             self.commands_raw = self.tensor(command(task, at))
         self.horizon = round((task.duration if task else episode_s)/self.dt)
         self.world_index = torch.arange(n,device=device)
+        self.episode_ticks=torch.full((n,),self.horizon,device=device,dtype=torch.long)
+        if short_mix and task is None:
+            self.episode_ticks[self.world_index%5==0]=min(self.horizon,round(5.5/self.dt))
         self.lane=(self.world_index%common_trials)*12//common_trials if common_trials else self.world_index%12
         self.recovery_lanes=(self.lane%12<4)&(focus=="recovery")
         self.levels = self.tensor(LEVELS)
@@ -99,9 +110,10 @@ class World(StageCar):
             phase = torch.full_like(self.challenge, self.phase)
             if self.regime == "gated":
                 # Keep easy tasks in circulation as the hardest strata advance.
-                easy = (self.world_index % 10 >= 7).long()+(self.world_index % 10 >= 9).long()
+                cohort=(self.world_index if not self.common_trials else self.lane)%10
+                easy = (cohort >= 7).long()+(cohort >= 9).long()
                 if self.frontier:
-                    ahead=(self.world_index % 10 < 2).long()
+                    ahead=(cohort < 2).long()
                     easy=easy-ahead
                 phase = (phase-easy).clamp(min=0)
                 phase = phase.clamp(max=len(LEVELS)-1)
@@ -162,9 +174,18 @@ class World(StageCar):
             period=torch.where(self.brake_segment,.47+.24*random[:,2],period*.80)
         self.stimulus = torch.where(redraw[:,None],drive,self.stimulus)
         self.stimulus_at = torch.where(redraw,self.time+(period/self.dt).long(),self.stimulus_at)
-        enabled = (elapsed>=.45)&(elapsed<(self.horizon*self.dt-.7))
+        enabled = (elapsed>=.45)&(elapsed<(self.episode_ticks*self.dt-.7))
         enabled &= ~self.recovery_lanes
         self.cmd = self.stimulus*enabled[:,None]
+        if self.focus=="periodic":
+            phase=self.challenge.float()
+            hz=(.33+.16*phase)*(.64+.72*((self.param[:,5]+1)*.5))
+            angle=2*math.pi*hz*(elapsed-.45)+self.param[:,7]*math.pi
+            wave=torch.column_stack((ranges[:,2]*.81*angle.sin(),ranges[:,3]*.72*(angle*.86+.9).sin()))
+            wave[:,0]*=pattern<8
+            wave[:,1]*=pattern>=4
+            use_wave=(pattern>=2)&(pattern<10)
+            self.cmd=torch.where(use_wave[:,None],wave*enabled[:,None],self.cmd)
 
     def observe3(self, store=False):
         # Direction of gravity is held and interpolated in its own ring, independent of Euler wrapping.
@@ -210,6 +231,8 @@ class World(StageCar):
             if self.switch:
                 elapsed=self.time*self.dt
                 age=(elapsed-2.3-.94*self.param[:,5]).clamp_min(0.)
+                # Keep nominal episodes mixed with unannounced dynamic changes.
+                age=age*(self.param[:,6]>-.2)
                 after=age>0.
                 factor=torch.column_stack((.72+.16*self.param[:,2],.83+.16*self.param[:,3]))
                 self.strength.copy_(torch.where(after[:,None],factor,1.)*self.base_drive)
@@ -219,6 +242,7 @@ class World(StageCar):
                 self.tau.copy_(torch.where(after,.0012+.00055*self.param[:,8],.00070))
                 self.voltage.copy_(8.05-(age*(.29+.16*self.param[:,4])).clamp(max=1.55))
         legacy,fall,timeout,_,_,record=super().step(action)
+        timeout |= self.time>=self.episode_ticks
         cmd, v, turn, yaw = record[:,:4].T
         position = (record[:,9]-record[:,8]).abs()
         heading = record[:,7]-record[:,6]
@@ -233,7 +257,7 @@ class World(StageCar):
         if self.reward_style == "legacy":
             reward = legacy*.035
         else:
-            if self.reward_style=="tracking":
+            if self.reward_style in ("tracking","long_tracking"):
                 # These are task costs. Speed dominates in motion, drift and heading at rest.
                 vt=1/(1+(v-cmd).abs()/(.045+.24*cmd.abs()))
                 wy=1/(1+(yaw-turn).abs()/(.21+.24*turn.abs()))
@@ -244,12 +268,15 @@ class World(StageCar):
                 reward=(.30+1.15*tracking)*self.dt*10.
             else:
                 reward = (.26 + .46*progress + .19*rotation + .09*holding)*self.dt*10.
-            if self.reward_style in ("shaped","tracking"):
+            if self.reward_style in ("shaped","tracking","long_tracking"):
                 # Dense support objective only during the initial stationary skill.
                 if self.phase<=1:
                     upright = torch.exp(-((1.-gravity(self.q)[:,2])/.024).clamp(0.,20.))
                     gain=1.30 if self.reward_style=="shaped" else .55
                     reward += gain*upright*quiet*quiet_yaw*self.dt*10.
+            if self.reward_style=="long_tracking":
+                excess=(self.v[:,:2].norm(dim=1)-cmd.abs()-.28).clamp_min(0.)
+                reward=(reward-.90*excess*self.dt*10.).clamp_min(.04*self.dt*10.)
             reward -= fall.float()*2.5
             reward = torch.where(record[:,32]>.5,0.,reward)
         obs,priv = self.observe3(True)

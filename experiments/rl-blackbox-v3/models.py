@@ -30,19 +30,20 @@ class Actor(nn.Module):
             reflection=torch.ones(19)
             reflection[[0,3,5,6,7,8,9,11,12,13,14,15,16,18]]=-1
             self.register_buffer("reflection",reflection.repeat(obs//19),persistent=False)
-        if kind=="gru":
+        if kind!="mlp":
             self.encoder = nn.Sequential(nn.Linear(obs,width),nn.SiLU())
             self.memory = nn.GRUCell(width,width)
             if identify:
                 self.system_id=nn.Linear(width,4)
-        self.net = mlp([obs if kind=="mlp" else obs+width+4*identify,width,width,4 if sac else 2],.048)
+        self.memory_features=(width if kind=="gru" else 0)+4*identify
+        self.net = mlp([obs+self.memory_features,width,width,4 if sac else 2],.048)
         if sac:
             self.net[-1].bias.data[2:] = math.log(std)
         else:
             self.logstd = nn.Parameter(torch.full((2,),math.log(std)))
 
     def state(self,n,device):
-        return torch.zeros((n,self.width*(1+self.symmetric) if self.kind=="gru" else 0),device=device)
+        return torch.zeros((n,self.width*(1+self.symmetric) if self.kind!="mlp" else 0),device=device)
 
     def identify_state(self,hidden):
         if self.symmetric:
@@ -55,18 +56,19 @@ class Actor(nn.Module):
         # Features 11 and 18 contain opposite contributions from the raw velocity command.
         # Keep the zero-command function and remove untrained command dependence at initialization.
         projection=self.net[0].weight
-        for base in range(0,projection.shape[1]-(self.width+4*self.identify if self.kind=="gru" else 0),19):
+        for base in range(0,projection.shape[1]-self.memory_features,19):
             projection[:,base+11].copy_(projection[:,base+18])
             projection[:,base+12].zero_()
 
     def forward(self,obs,hidden=None):
         if self.symmetric:
             obs=torch.cat((obs,obs*self.reflection),dim=0)
-        if self.kind=="gru":
+        if self.kind!="mlp":
             sequence=torch.cat(hidden.chunk(2,dim=-1),dim=0) if self.symmetric else hidden
             sequence=self.memory(self.encoder(obs),sequence)
             hidden=torch.cat(sequence.chunk(2,dim=0),dim=-1) if self.symmetric else sequence
-            obs=torch.cat((obs,sequence),dim=-1)
+            if self.kind=="gru":
+                obs=torch.cat((obs,sequence),dim=-1)
             if self.identify:
                 prediction=self.system_id(sequence)
                 obs=torch.cat((obs, torch.zeros_like(prediction) if self.disable_ident else prediction),dim=-1)

@@ -42,6 +42,14 @@ ADAPT = [
     Challenge("adapt_voltage","combined",amplitude=.23,turn=.52,duration=15.,pattern="S",change="fade",change_s=5.3),
 ]
 
+PERIODIC = [Task(f"periodic_{speed:.2f}_{freq:.2f}","sine",amplitude=speed,period=1/freq,duration=9.)
+            for speed in (.21,.37) for freq in (.36,.64,.96)]
+
+ENDURANCE = [Challenge("long_dev_random","combined",amplitude=.34,turn=1.25,duration=27.,
+                       stimulus_seed=819540),
+             Challenge("long_dev_jitter","combined",amplitude=.33,turn=1.12,duration=31.,
+                       stimulus_seed=193500,change="mixed",change_s=7.7)]
+
 FINAL = [
     Challenge("long_zero","static",duration=45.,pattern="hold",tilt=.04),
     Challenge("slope_zero","static",duration=30.,variant="slope",pattern="hold"),
@@ -65,9 +73,11 @@ ENVELOPE.extend(Task(f"push_{force}","impulse",amplitude=.23,push=force,tilt=.02
                 for force in (1.,2.5,4.,6.))
 
 SUITES={"screen":SCREEN,"test":TEST,"sweep":SWEEP,"stress":STRESS,"transfer":TRANSFER,
-        "val3":VALIDATION,"diag3":DIAGNOSTIC,"recovery":RECOVERY,"adapt":ADAPT,"final3":FINAL,"envelope":ENVELOPE}
+        "val3":VALIDATION,"diag3":DIAGNOSTIC,"recovery":RECOVERY,"adapt":ADAPT,"periodic":PERIODIC,
+        "final3":FINAL,"envelope":ENVELOPE,"endurance":ENDURANCE}
 BASE={"screen":437681,"test":628011,"sweep":853102,"stress":911407,"transfer":701781,
-      "val3":247278,"diag3":876542,"recovery":466341,"adapt":827331,"final3":980621,"envelope":538921}
+      "val3":247278,"diag3":876542,"recovery":466341,"adapt":827331,"periodic":263915,
+      "final3":980621,"envelope":538921,"endurance":749581}
 
 
 def request(case,t):

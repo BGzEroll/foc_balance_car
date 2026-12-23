@@ -9,18 +9,22 @@ esac
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 repo=$(cd -- "$here/../.." && pwd)
 out="$here/runs"
-runner=$1
-shift
+runner=${1:-}
+if [ "$#" -gt 0 ]; then shift; fi
 light=false
 case "$runner" in
     population) script=population.py; cap=(--device cuda --population 64 --elite 10 --trials 6 --out "$out");;
     ppo) script=ppo_v3.py; cap=(--device cuda --n 512 --horizon 96 --validate-worlds 64 --minibatch 4096 --out "$out");;
     sac) script=sac_v3.py; cap=(--device cuda --n 256 --minibatch 768 --replay 320000 --out "$out");;
     evaluate) script=evaluate_v3.py; cap=(--out "$out/eval"); light=true;;
+    benchmark) script=benchmark_v3.py; cap=(--sizes 192 384 640 --ticks 400);;
+    parity) script=parity_v3.py; cap=();;
     export) script=export_v3.py; cap=(); light=true;;
     analyze) script=analyze.py; cap=(); light=true;;
+    lineage) script=lineage.py; cap=(); light=true;;
+    tests) script=test_math.py; cap=(); light=true;;
     render) script=render_v3.py; cap=();;
-    *) echo "Usage: $0 {population|ppo|sac|evaluate|export|analyze|render} [arguments]" >&2; exit 2;;
+    *) echo "Usage: $0 {population|ppo|sac|evaluate|benchmark|parity|export|analyze|lineage|tests|render} [arguments]" >&2; exit 2;;
 esac
 
 runtime="${XDG_RUNTIME_DIR:-/run/user/$UID}"

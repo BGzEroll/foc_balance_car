@@ -16,7 +16,7 @@ import numpy as np
 MEASURES=("speed_rmse_active","speed_gain","yaw_rmse_active","turn_gain","heading_rms_rad",
           "position_error_m","phase_lag_deg","sine_gain","brake_distance_m","recovery_s",
           "peak_iq_A","iq2_A2s","current_near_rail","quiet_world_speed_rms","zero_absolute_path_m",
-          "pre_speed_rmse","post_speed_rmse","late_speed_rmse","adaptation_s","tilt_peak_deg")
+          "pre_speed_rmse","post_speed_rmse","late_speed_rmse","adaptation_s","tilt_peak_deg","body_lean_peak_deg")
 
 
 def write(path,rows):
@@ -64,6 +64,15 @@ def main():
     for path in sorted((a.runs/"eval").glob("*.csv")):
         with path.open() as f:
             rows=list(csv.DictReader(f))
+        trace_path=path.with_suffix(".npz")
+        if trace_path.exists() and rows and "body_lean_peak_deg" not in rows[0]:
+            with np.load(trace_path) as data:
+                for case in {r["case"] for r in rows}:
+                    lean=1.-2.*np.square(data[case][...,18:20]).sum(-1)
+                    angles=np.degrees(np.arccos(np.clip(np.nanmin(lean,axis=1),-1.,1.)))
+                    for row in rows:
+                        if row["case"]==case:
+                            row["body_lean_peak_deg"]=float(angles[int(row["repeats"])])
         for r in rows:
             allrows.append(r)
             cases[r["method"],r["split"],r["case"]].append(r)
@@ -102,6 +111,18 @@ def main():
         axs[0,0].legend(fontsize=6,ncol=2)
         pdf.savefig(fig);fig.savefig(a.output/"训练与课程.png",dpi=155);plt.close(fig)
         want=a.methods or []
+        chosen=[(m,s,rs) for (m,s),rs in sorted(methods.items()) if s in ("test","final3") and m in want]
+        if chosen:
+            fig,ax=plt.subplots(figsize=(12,6),layout="constrained")
+            labels=[f"{m} · {p}" for m,p,_ in chosen]
+            survivors=[values(r,"survived").mean() for _,_,r in chosen]
+            passed=[values(r,"passed").mean() for _,_,r in chosen]
+            yy=np.arange(len(labels))
+            ax.barh(yy,survivors,color="#bad5eb",label="存活")
+            ax.barh(yy,passed,color="#42617e",height=.58,label="完成运动任务")
+            ax.set_xlim(0,1.02);ax.set_yticks(yy,labels);ax.invert_yaxis()
+            ax.set_xlabel("试验比例");ax.legend();ax.grid(axis="x",alpha=.2)
+            pdf.savefig(fig);fig.savefig(a.output/"通过与存活.png",dpi=150);plt.close(fig)
         traces={m:np.load(a.runs/"eval"/(m+".npz")) for m in want if (a.runs/"eval"/(m+".npz")).exists()}
         cover=sorted(set().union(*(set(t.files)-{"dt"} for t in traces.values()))) if traces else []
         for case in cover:
@@ -139,6 +160,53 @@ def main():
                 ax.set(xlabel="命令 Hz",ylabel="幅值 m/s",title=m)
             fig.colorbar(im,ax=axes.ravel().tolist(),label="通过比例")
             pdf.savefig(fig);fig.savefig(a.output/"速度控制性能边界.png",dpi=150);plt.close(fig)
+            fig,axes=plt.subplots(2,4,figsize=(14,6),layout="constrained",sharex=True)
+            domain=(.25,.50,.85,1.25,1.75)
+            for i,amp in enumerate((.16,.30,.46,.62)):
+                axes[0,i].set_title(f"幅值 {amp:.2f} m/s")
+                for m in grid_methods:
+                    for j,metric in enumerate(("sine_gain","phase_lag_deg")):
+                        ys=[]
+                        for fr in domain:
+                            rows=cases.get((m,"sweep",f"scan_{amp:.2f}_{fr:.2f}"),[])
+                            vals=values([r for r in rows if int(r["survived"])],metric)
+                            ys.append(float(np.median(vals)) if len(vals) else np.nan)
+                        axes[j,i].plot(domain,ys,".-",label=m)
+                axes[1,i].set_xlabel("命令 Hz")
+                for ax in axes[:,i]:ax.grid(alpha=.2)
+            axes[0,0].set_ylabel("基频增益");axes[1,0].set_ylabel("相位滞后 °")
+            axes[0,0].legend(fontsize=6)
+            pdf.savefig(fig);fig.savefig(a.output/"基频增益和相位.png",dpi=150);plt.close(fig)
+        envelope=[m for m in want if (m,"envelope") in methods]
+        if envelope:
+            fig,axes=plt.subplots(1,len(envelope),figsize=(4.1*len(envelope),4.7),layout="constrained",squeeze=False)
+            for ax,m in zip(axes[0],envelope):
+                grid=np.full((3,3),np.nan)
+                for j,d in enumerate((2,5,9)):
+                    for i,hz in enumerate((80,180,380)):
+                        vals=values(cases.get((m,"envelope",f"drive_d{d}_b{hz}"),[]),"passed")
+                        if len(vals):
+                            grid[i,j]=vals.mean()
+                            ax.text(j,i,f"{int(vals.sum())}/{len(vals)}",ha="center",va="center")
+                im=ax.imshow(grid,aspect="auto",vmin=0,vmax=1,cmap="YlGn")
+                ax.set_xticks(range(3),(2,5,9));ax.set_yticks(range(3),(80,180,380))
+                ax.set(xlabel="控制传输延迟 ms",ylabel="电流环带宽 Hz",title=m)
+            fig.colorbar(im,ax=axes.ravel().tolist(),label="复合运动通过率")
+            pdf.savefig(fig);fig.savefig(a.output/"执行器延迟及带宽.png",dpi=150);plt.close(fig)
+        recovery_methods=[m for m,s in methods if s=="recovery"]
+        if recovery_methods:
+            fig,axes=plt.subplots(1,2,sharex=True,figsize=(13,4.8),layout="constrained")
+            degrees=(48,62,76,89,96)
+            for m in recovery_methods:
+                trial_groups=[cases.get((m,"recovery",f"large_{i}"),[]) for i in degrees]
+                for j,k in enumerate(("passed","survived")):
+                    vals=[values(g,k) for g in trial_groups]
+                    axes[j].plot(degrees,[v.mean() if len(v) else np.nan for v in vals],".-",label=m)
+            for ax,title in zip(axes,("达到恢复门槛","存活至完整时长")):
+                ax.set_xlabel("初始倾角测试上限 °");ax.set_ylabel("试验比例")
+                ax.set_title(title);ax.grid(alpha=.2);ax.set_ylim(-.04,1.06)
+            axes[0].legend(fontsize=7)
+            pdf.savefig(fig);fig.savefig(a.output/"大倾角恢复.png",dpi=150);plt.close(fig)
 
 
 if __name__=="__main__":

@@ -7,7 +7,7 @@ import torch
 from torch.nn import functional as F
 
 from coach import Journal,criterion
-from models import Actor
+from models import Actor,inherit_actor
 from world import World,gravity,limit_torch
 
 
@@ -64,6 +64,39 @@ class Population:
 
 
 @torch.no_grad()
+def recovery_check(env,actor):
+    env.generator.manual_seed(108743)
+    env.reset(torch.ones(env.n,dtype=torch.bool,device=env.device))
+    magnitudes=env.tensor([45.,60.,74.,86.,94.])[env.world_index%5]*math.pi/180.
+    pitch=magnitudes*env.param[:,0].sign()
+    c,s=pitch.cos()[:,None],pitch.sin()[:,None]
+    lower=c*env.box[:,1]-s*env.box[:,0]-s.abs()*env.box[:,2]-c.abs()*env.box[:,3]
+    env.q[:,2]=torch.maximum(env.support_z,-lower.min(1).values-.00008)
+    env.q[:,3]=(pitch*.5).cos()
+    env.q[:,5]=(pitch*.5).sin()
+    env.v[:,4]=env.param[:,1]*.74
+    env.est=env.read_sensors();env.ring[:]=env.est;env.gravity_ring[:]=gravity(env.q)
+    env.goal=env.est[:,[7,4]]
+    env.commands()
+    obs,_=env.observe3(True)
+    alive=torch.ones(env.n,dtype=torch.bool,device=env.device)
+    dwell=torch.zeros(env.n,device=env.device)
+    recovered=torch.zeros_like(alive)
+    for tick in range(env.horizon):
+        u,_,_=actor(obs)
+        obs,_,_,fall,_,r=env.controls(u.tanh())
+        alive&=~fall
+        upright=(gravity(env.q)[:,2]>.977)&(r[:,31]<.5)&(r[:,1].abs()<.12)
+        dwell=torch.where(upright&alive,dwell+env.dt,0.)
+        if tick*env.dt<=1.8:
+            recovered|=dwell>=.35
+        env.reset(fall);env.commands(fall);obs,_=env.observe3()
+    good=alive&recovered
+    return dict(pass_rate=float(good.float().mean()),alive=float(alive.float().mean()),
+                bins=[float(good[env.world_index%5==i].float().mean()) for i in range(5)])
+
+
+@torch.no_grad()
 def train(c):
     torch.manual_seed(c.seed)
     torch.set_num_threads(1)
@@ -71,10 +104,12 @@ def train(c):
     n=c.population*c.trials
     dev=c.device
     limit_torch(dev)
-    e=World(n,dev,c.seed+37,hz=c.hz,level=c.level,history=c.history,regime="flat",
+    e=World(n,dev,c.seed+37,hz=c.hz,level=c.level,history=c.history,regime="gated" if c.mixed_levels else "flat",
             reward="tracking",common_trials=c.trials,episode_s=4.6,variant=c.variant,switch=c.switch,focus=c.focus)
     v=World(96,dev,93371,hz=c.hz,level=c.level,history=c.history,regime="flat",
             reward="tracking",episode_s=5.5,variant=c.variant,switch=c.switch)
+    if c.protect_recovery:
+        recovery=World(50,dev,108743,hz=c.hz,history=c.history,level=0,episode_s=4.)
     def valid(level):
         v.generator.manual_seed(93371+level*577)
         v.phase=level
@@ -88,9 +123,18 @@ def train(c):
     first=0
     previous_steps=0
     best=-1.
+    accepted=None
+    accepted_recovery=None
     if saved:
-        actor.load_state_dict(saved["actor"])
+        if c.resume:
+            actor.load_state_dict(saved["actor"])
+        else:
+            inherit_actor(actor,saved)
         learner.mean.copy_(torch.cat([p.detach().flatten() for p in actor.net.parameters()]))
+        if not c.resume and c.history_sigma:
+            old_inputs=saved["actor"]["net.0.weight"].shape[1]
+            first_weights=learner.sigma[:learner.sizes[0]].view(learner.shapes["0.weight"])
+            first_weights[:,old_inputs:].fill_(c.history_sigma)
         if c.resume:
             learner.mean.copy_(saved["mean"])
             learner.sigma.copy_(saved["sigma"])
@@ -98,6 +142,19 @@ def train(c):
             previous_steps=saved["steps"]
             e.phase=saved["level"]
             best=saved["best_rank"]
+            accepted=saved.get("accepted")
+            accepted_recovery=saved.get("accepted_recovery")
+    if c.protect and accepted is None:
+        floor=criterion(valid,actor,max(0,e.phase-1),dev)
+        accepted=dict(mean=learner.mean.clone(),sigma=learner.sigma.clone(),floor=floor["pass_rate"],
+                      level=floor["level"],accepted_step=previous_steps)
+        journal.write(dict(event="protected_baseline",steps=previous_steps,metrics=floor))
+    if c.protect_recovery and accepted_recovery is None:
+        anchor=recovery_check(recovery,actor)
+        accepted_recovery=dict(mean=learner.mean.clone(),sigma=learner.sigma.clone(),score=anchor["pass_rate"],
+                             level=e.phase,steps=previous_steps)
+        journal.write(dict(event="recovery_baseline",steps=previous_steps,metrics=anchor))
+    regressed=0
     for i in range(first+1,c.generations+1):
         start=time.monotonic()
         samples=learner.generation()
@@ -107,6 +164,7 @@ def train(c):
         e.commands()
         obs,_=e.observe3(True)
         live=torch.ones(n,dtype=torch.bool,device=dev)
+        numerical=torch.zeros(n,dtype=torch.bool,device=dev)
         score=torch.zeros(n,device=dev)
         drift=torch.zeros(n,device=dev)
         energy=torch.zeros(n,device=dev)
@@ -115,12 +173,21 @@ def train(c):
         wheel_error=torch.zeros((n,2),device=dev)
         wheel_target=torch.zeros_like(wheel_error)
         wheel_gain=torch.zeros_like(wheel_error)
+        distance=torch.zeros(n,device=dev)
+        heading0=e.est[:,4].clone()
+        pos0=e.q[:,:2].clone()
+        previous_xy=pos0.clone()
         lifespan=torch.zeros(n,device=dev)
         horizon=e.horizon
         for _ in range(horizon):
             action=learner.predict(obs,nets)
             obs,_,_,fall,_,rec=e.controls(action)
             live&=~fall
+            numerical|=rec[:,32]>.5
+            if c.quiet_gate and e.phase==0:
+                xy=rec[:,14:16]
+                distance+=(xy-previous_xy).norm(dim=1)*live
+                previous_xy.copy_(xy)
             u,body,w,turn=rec[:,:4].T
             moving=u.abs()>.05
             quiet=w.abs()<.16
@@ -160,6 +227,14 @@ def train(c):
         outcome=score.reshape(c.population,c.trials).mean(1)
         # Give priority to candidates that work across all shared trials.
         outcome+=.75*live.reshape(c.population,c.trials).float().mean(1)
+        if c.quiet_gate and e.phase==0:
+            quiet_v=(drift/horizon).sqrt()
+            resid=(e.q[:,:2]-pos0).norm(dim=1)
+            turn=e.angle()[2]-heading0
+            heading=torch.atan2(turn.sin(),turn.cos()).abs()
+            passed=live&(quiet_v<.055)&(distance<.16)&(resid<.12)&(heading<.20)
+            cost=.40/(1+distance/.12)+.32/(1+quiet_v/.045)+.22/(1+heading/.2)
+            outcome+=(1.10*passed+cost*live).reshape(c.population,c.trials).mean(1)
         if c.task_objective and e.phase>0:
             active=wheel_target>.01
             rel=(wheel_error/wheel_target.clamp_min(.01)).sqrt()
@@ -174,7 +249,8 @@ def train(c):
         steps=previous_steps+(i-first)*n*horizon
         journal.write(dict(event="train",steps=steps,generation=i,level=e.phase,
                            sps=round(n*horizon/(time.monotonic()-start)),reward=float(outcome.max()),
-                           alive=float(live[obs_range].float().mean()),fall_worlds=int((~live).sum()),
+                           alive=float(live[obs_range].float().mean()),fall_worlds=int(((~live)&(~numerical)).sum()),
+                           numerical_worlds=int(numerical.sum()),
                            survival_s=float(lifespan[obs_range].mean()*e.dt),
                            rms=float((drift[obs_range].mean()/horizon).sqrt()),
                            iq=float((energy[obs_range].mean()/horizon).sqrt()),
@@ -185,19 +261,57 @@ def train(c):
             learner.load(champion)
             perf=criterion(valid,actor,e.phase,dev)
             guard=criterion(valid,actor,0,dev) if e.phase else perf
-            journal.write(dict(event="validation",steps=steps,metrics=perf,anchor=guard))
+            prior=(criterion(valid,actor,accepted["level"],dev) if c.protect and accepted["level"]>0
+                   else guard)
+            recovery_score=recovery_check(recovery,actor) if c.protect_recovery else None
+            journal.write(dict(event="validation",steps=steps,metrics=perf,anchor=guard,protected=prior,recovery=recovery_score))
             rank=perf["pass_rate"]+.23*e.phase+.006*perf["survival_s"] if guard["pass_rate"]>.55 else .006*perf["survival_s"]
+            if recovery_score:
+                rank+=.85*recovery_score["pass_rate"]
             state=dict(actor=actor.state_dict(),generation=i,steps=steps,level=e.phase,mean=learner.mean,
-                       sigma=learner.sigma,validation=perf,best_rank=max(best,rank))
+                       sigma=learner.sigma,validation=perf,best_rank=max(best,rank),accepted=accepted,
+                       accepted_recovery=accepted_recovery)
             if rank>best:
                 journal.save("best",**state)
                 best=rank
             journal.save(f"step_{steps}",**state)
-            if e.phase<c.max_level and perf["pass_rate"]>.77 and guard["pass_rate"]>.82:
+            recovery_preserved=not recovery_score or recovery_score["pass_rate"]>=accepted_recovery["score"]-.07
+            if e.phase<c.max_level and perf["pass_rate"]>.77 and guard["pass_rate"]>.82 and recovery_preserved:
+                if c.protect:
+                    accepted=dict(mean=champion.detach().clone(),sigma=learner.sigma.clone(),
+                                  floor=perf["pass_rate"],level=e.phase,accepted_step=steps)
                 e.phase+=1
                 # Retain the winning distribution and regain exploration at the next difficulty.
                 learner.sigma.mul_(1.14).clamp_(max=.24)
                 journal.write(dict(event="promote",steps=steps,level=e.phase))
+            if c.protect:
+                needs_restore=(accepted["floor"]>.65 and prior["level"]==accepted["level"] and
+                               prior["pass_rate"]<accepted["floor"]-.20)
+                regressed=regressed+1 if needs_restore else 0
+                if regressed>=2:
+                    learner.mean.copy_(accepted["mean"])
+                    learner.sigma.copy_((accepted["sigma"]*.67).clamp_min(.009))
+                    learner.load(learner.mean)
+                    e.phase=accepted["level"]
+                    regressed=0
+                    journal.write(dict(event="validation_rollback",steps=steps,level=e.phase,
+                                       restored_step=accepted["accepted_step"],protected=prior))
+                state["accepted"]=accepted
+                state["actor"]=actor.state_dict()
+            if recovery_score:
+                measured=recovery_score["pass_rate"]
+                if measured>accepted_recovery["score"]:
+                    accepted_recovery=dict(mean=champion.detach().clone(),sigma=learner.sigma.clone(),score=measured,
+                                          level=e.phase,steps=steps)
+                elif measured<accepted_recovery["score"]-.14:
+                    learner.mean.copy_(accepted_recovery["mean"])
+                    learner.sigma.copy_((accepted_recovery["sigma"]*.68).clamp_min(.009))
+                    learner.load(learner.mean)
+                    e.phase=accepted_recovery["level"]
+                    journal.write(dict(event="recovery_rollback",steps=steps,level=e.phase,
+                                       restored_step=accepted_recovery["steps"],recovery=recovery_score))
+                state["accepted_recovery"]=accepted_recovery
+                state["actor"]=actor.state_dict()
             state["level"]=e.phase
             journal.save("latest",**state)
 
@@ -214,6 +328,7 @@ def config():
     p.add_argument("--trials",type=int,default=6)
     p.add_argument("--width",type=int,default=24)
     p.add_argument("--history",type=int,default=0)
+    p.add_argument("--history-sigma",type=float,default=0.)
     p.add_argument("--std",type=float,default=.14)
     p.add_argument("--level",type=int,default=0)
     p.add_argument("--max-level",type=int,default=5)
@@ -224,7 +339,11 @@ def config():
     p.add_argument("--variant",default="flat")
     p.add_argument("--switch",action="store_true")
     p.add_argument("--task-objective",action="store_true")
-    p.add_argument("--focus",choices=("mixed","yaw","recovery","brake"),default="mixed")
+    p.add_argument("--focus",choices=("mixed","yaw","recovery","brake","periodic"),default="mixed")
+    p.add_argument("--mixed-levels",action="store_true")
+    p.add_argument("--protect",action="store_true")
+    p.add_argument("--quiet-gate",action="store_true")
+    p.add_argument("--protect-recovery",action="store_true")
     c=p.parse_args()
     c.symmetric=True
     return c

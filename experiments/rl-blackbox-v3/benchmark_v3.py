@@ -6,7 +6,7 @@ import time
 
 import torch
 from models import Actor
-from world import World
+from world import World,limit_torch
 
 
 @torch.inference_mode()
@@ -20,6 +20,7 @@ def main():
     a=p.parse_args()
     torch.set_num_threads(1)
     dev=a.device
+    limit_torch(dev)
     cfg=torch.load(a.checkpoint,map_location=dev,weights_only=False)
     c=cfg["config"];nobs=19*(1+c["history"])
     actor=Actor(nobs,c["width"],c.get("kind","mlp"),c["std"],"target" in cfg,c.get("symmetric",False),
