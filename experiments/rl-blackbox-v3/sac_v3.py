@@ -11,7 +11,7 @@ from torch.nn import functional as F
 
 from coach import Journal,criterion
 from models import Actor,mlp,squashed_logp
-from world import World
+from world import World,limit_torch
 
 
 class Replay:
@@ -43,9 +43,12 @@ class Replay:
         if not path.exists():
             return
         content=torch.load(path,weights_only=True)
-        self.idx,self.size=content["idx"],content["size"]
+        size=content["size"]
+        self.size=min(self.capacity,size)//self.n*self.n
+        self.idx=self.size%self.capacity
+        indices=(torch.arange(self.size)+content["idx"]-self.size)%size
         for dst,src in zip(self.data,content["data"]):
-            dst[:self.size]=src
+            dst[:self.size]=src[indices]
         self.data[4][:self.size]*=legacy_discount
 
 
@@ -111,6 +114,7 @@ def run(c):
     torch.set_num_threads(1)
     torch.set_float32_matmul_precision("high")
     dev=c.device
+    limit_torch(dev)
     def world(n, seed, level, evaluation=False):
         return World(n,dev,seed,hz=c.hz,level=level,history=c.history,domain=c.domain and not evaluation,
                      regime="flat" if evaluation else c.schedule,reward=c.reward,

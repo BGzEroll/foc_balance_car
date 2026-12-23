@@ -9,7 +9,7 @@ from torch.nn import functional as F
 
 from coach import Journal, checkpoint, criterion
 from models import Actor, gaussian_kl, inherit_actor, mlp, normal_logp
-from world import World
+from world import World,limit_torch
 
 
 def config():
@@ -58,6 +58,7 @@ def run(c):
     torch.set_num_threads(1)
     torch.set_float32_matmul_precision("high")
     dev=c.device
+    limit_torch(dev)
     def world(n, seed, level, evaluation=False):
         return World(n,dev,seed,hz=c.hz,level=level,history=c.history,domain=c.domain and not evaluation,
                      orientation=c.orientation, regime="flat" if evaluation else c.schedule,

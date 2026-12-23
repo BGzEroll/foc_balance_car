@@ -8,7 +8,7 @@ from torch.nn import functional as F
 
 from coach import Journal,criterion
 from models import Actor
-from world import World
+from world import World,gravity,limit_torch
 
 
 class Population:
@@ -70,6 +70,7 @@ def train(c):
     torch.set_float32_matmul_precision("high")
     n=c.population*c.trials
     dev=c.device
+    limit_torch(dev)
     e=World(n,dev,c.seed+37,hz=c.hz,level=c.level,history=c.history,regime="flat",
             reward="tracking",common_trials=c.trials,episode_s=4.6,variant=c.variant,switch=c.switch,focus=c.focus)
     v=World(96,dev,93371,hz=c.hz,level=c.level,history=c.history,regime="flat",
@@ -85,6 +86,7 @@ def train(c):
     journal=Journal(c)
     saved=journal.restore(c)
     first=0
+    previous_steps=0
     best=-1.
     if saved:
         actor.load_state_dict(saved["actor"])
@@ -93,6 +95,7 @@ def train(c):
             learner.mean.copy_(saved["mean"])
             learner.sigma.copy_(saved["sigma"])
             first=saved["generation"]
+            previous_steps=saved["steps"]
             e.phase=saved["level"]
             best=saved["best_rank"]
     for i in range(first+1,c.generations+1):
@@ -133,6 +136,12 @@ def train(c):
                 score+=live*(.30+.36*vtask+.58*wtask+.14*orient+.20*stay*(~moving))
             else:
                 score+=live*(.35+.55*vtask+.23*wtask+.20*stay*quiet_motion+bonus)
+            if c.focus=="recovery":
+                vertical=gravity(e.q)[:,2]
+                recovered=1/(1+((1-vertical)/.09).square())
+                score+=live*e.recovery_lanes*(.80*recovered+.34*stay)
+            if c.focus=="brake":
+                score+=live*(~moving)*(.48/(1+(body.abs()/.065).square()))
             drift+=live*body.square()*quiet_motion
             energy+=live*rec[:,10:12].square().mean(1)
             lifespan+=live
@@ -162,7 +171,7 @@ def train(c):
         champion=learner.update(samples,outcome)
         k=int(outcome.argmax())
         obs_range=slice(k*c.trials,(k+1)*c.trials)
-        steps=i*n*horizon
+        steps=previous_steps+(i-first)*n*horizon
         journal.write(dict(event="train",steps=steps,generation=i,level=e.phase,
                            sps=round(n*horizon/(time.monotonic()-start)),reward=float(outcome.max()),
                            alive=float(live[obs_range].float().mean()),fall_worlds=int((~live).sum()),
@@ -215,7 +224,7 @@ def config():
     p.add_argument("--variant",default="flat")
     p.add_argument("--switch",action="store_true")
     p.add_argument("--task-objective",action="store_true")
-    p.add_argument("--focus",choices=("mixed","yaw"),default="mixed")
+    p.add_argument("--focus",choices=("mixed","yaw","recovery","brake"),default="mixed")
     c=p.parse_args()
     c.symmetric=True
     return c

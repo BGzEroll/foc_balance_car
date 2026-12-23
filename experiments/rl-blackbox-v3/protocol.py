@@ -33,6 +33,15 @@ DIAGNOSTIC = [
     Task("learn_mixed017","combined",amplitude=.17,turn=.65,period=2.7),
 ]
 
+RECOVERY = [Task(f"large_{degree}","recovery",duration=7.,tilt=np.deg2rad(degree),omega=.8)
+            for degree in (48,62,76,89,96)]
+
+ADAPT = [
+    Challenge("adapt_drive","combined",amplitude=.21,turn=.44,duration=13.,pattern="S",change="step",change_s=4.2),
+    Challenge("adapt_jitter","combined",amplitude=.22,turn=.72,duration=15.,pattern="S",change="jitter",change_s=5.),
+    Challenge("adapt_voltage","combined",amplitude=.23,turn=.52,duration=15.,pattern="S",change="fade",change_s=5.3),
+]
+
 FINAL = [
     Challenge("long_zero","static",duration=45.,pattern="hold",tilt=.04),
     Challenge("slope_zero","static",duration=30.,variant="slope",pattern="hold"),
@@ -56,9 +65,9 @@ ENVELOPE.extend(Task(f"push_{force}","impulse",amplitude=.23,push=force,tilt=.02
                 for force in (1.,2.5,4.,6.))
 
 SUITES={"screen":SCREEN,"test":TEST,"sweep":SWEEP,"stress":STRESS,"transfer":TRANSFER,
-        "val3":VALIDATION,"diag3":DIAGNOSTIC,"final3":FINAL,"envelope":ENVELOPE}
+        "val3":VALIDATION,"diag3":DIAGNOSTIC,"recovery":RECOVERY,"adapt":ADAPT,"final3":FINAL,"envelope":ENVELOPE}
 BASE={"screen":437681,"test":628011,"sweep":853102,"stress":911407,"transfer":701781,
-      "val3":247278,"diag3":876542,"final3":980621,"envelope":538921}
+      "val3":247278,"diag3":876542,"recovery":466341,"adapt":827331,"final3":980621,"envelope":538921}
 
 
 def request(case,t):

@@ -1,7 +1,9 @@
 """Phase-three training adapter over the archived 3D plant."""
 from pathlib import Path
 import math
+import os
 import sys
+import time
 
 import numpy as np
 import torch as torch
@@ -27,12 +29,21 @@ def gravity(q):
     return torch.stack((2*(w*y-x*z), -2*(w*x+y*z), 1-2*(x*x+y*y)), dim=-1)
 
 
+def limit_torch(device):
+    fraction=os.getenv("FOCBAL_CUDA_MEMORY_FRACTION")
+    if device=="cuda" and fraction:
+        torch.cuda.set_per_process_memory_fraction(float(fraction))
+
+
 class World(StageCar):
     def __init__(self, n, device, seed, *, hz=200, level=0, domain=False, task=None,
                  orientation="gravity", history=0, regime="gated", reward="alive",
                  variant="flat", episode_s=5.5, switch=False, frontier=False, common_trials=0, focus="mixed"):
         self.generator = torch.Generator(device=device).manual_seed(seed)
         self.common_trials=common_trials
+        self.gpu_duty=float(os.getenv("FOCBAL_GPU_DUTY","1")) if device=="cuda" else 1.
+        self.duty_steps=0
+        self.duty_seconds=0.
         self.ready3 = False
         self.orientation = orientation
         self.phase = level
@@ -55,10 +66,13 @@ class World(StageCar):
             self.commands_raw = self.tensor(command(task, at))
         self.horizon = round((task.duration if task else episode_s)/self.dt)
         self.world_index = torch.arange(n,device=device)
+        self.lane=(self.world_index%common_trials)*12//common_trials if common_trials else self.world_index%12
+        self.recovery_lanes=(self.lane%12<4)&(focus=="recovery")
         self.levels = self.tensor(LEVELS)
         self.challenge = torch.zeros(n,device=device,dtype=torch.long)
         self.stimulus = torch.zeros((n, 2),device=device)
         self.stimulus_at = torch.zeros(n,dtype=torch.long,device=device)
+        self.brake_segment = torch.ones(n,dtype=torch.bool,device=device)
         self.electrical_randomization = domain or switch
         self.base_drive = torch.ones(n,2,device=device)
         self.gravity_ring = torch.zeros((self.tlen,n,3),device=device)
@@ -94,15 +108,27 @@ class World(StageCar):
             self.challenge = torch.where(mask,phase,self.challenge)
             initial = self.levels[self.challenge]
             tilt = initial[:,0] * self.param[:,0]
+            if self.focus=="recovery":
+                supported=self.lane%12==0
+                magnitude=torch.where(supported,1.74+.012*self.param[:,3],.66+1.02*(.5+.5*self.param[:,3]))
+                difficult=magnitude*self.param[:,0].sign()
+                tilt = torch.where(self.recovery_lanes,difficult,tilt)
+                lower=(tilt.cos()[:,None]*self.box[:,1]-tilt.sin()[:,None]*self.box[:,0]
+                      -tilt.sin().abs()[:,None]*self.box[:,2]-tilt.cos().abs()[:,None]*self.box[:,3])
+                support=torch.maximum(self.support_z,-lower.min(1).values-.00008)
+                support=torch.where(supported,.0323,support)
+                self.q[:,2]=torch.where(mask&self.recovery_lanes,support,self.q[:,2])
             self.q[:,3] = torch.where(mask, (tilt/2).cos(), self.q[:,3])
             self.q[:,5] = torch.where(mask, (tilt/2).sin(), self.q[:,5])
-            self.v[:,4] = torch.where(mask, initial[:,1]*self.param[:,1], self.v[:,4])
+            rate=torch.where(self.recovery_lanes,.9+self.param[:,4]*.4,initial[:,1])
+            self.v[:,4] = torch.where(mask,rate*self.param[:,1],self.v[:,4])
             sensed = self.read_sensors()
             self.est = torch.where(mask[:,None], sensed, self.est)
             self.ring = torch.where(mask[None,:,None], sensed[None], self.ring)
             self.goal = torch.where(mask[:,None], sensed[:,[7,4]], self.goal)
             self.stimulus = torch.where(mask[:,None], 0., self.stimulus)
             self.stimulus_at = torch.where(mask,round(.45/self.dt),self.stimulus_at)
+            self.brake_segment = self.brake_segment | mask
             if not self.electrical_randomization:
                 for name,value in (("delay",.0035),("tau",.00070),("voltage",8.19),("sensor_lag",.0045),("strength",1.)):
                     x = getattr(self,name)
@@ -122,18 +148,22 @@ class World(StageCar):
         drive = drive.sign()*(.44*ranges[:,2:4]+.56*drive.abs())
         drive *= random[:,2:]>self.tensor([.22,.35])
         # Fixed mixes include longitudinal-only, yaw-only, coupled, and hold tasks.
-        lane=(self.world_index%self.common_trials)*12//self.common_trials if self.common_trials else self.world_index
-        pattern=lane%12
+        pattern=self.lane%12
         if self.focus=="yaw":
             drive[:,0] *= (pattern==3)|(pattern>=10)
             drive[:,1] *= (pattern!=0)&(pattern!=3)
         else:
             drive[:,0] *= (pattern>=2)&((pattern<6)|(pattern>=9))
             drive[:,1] *= pattern>=6
-        self.stimulus = torch.where(redraw[:,None],drive,self.stimulus)
         period = ranges[:,4]*(.68+.64*random[:,1])
+        if self.focus=="brake":
+            self.brake_segment=self.brake_segment^redraw
+            drive=drive*(~self.brake_segment)[:,None]
+            period=torch.where(self.brake_segment,.47+.24*random[:,2],period*.80)
+        self.stimulus = torch.where(redraw[:,None],drive,self.stimulus)
         self.stimulus_at = torch.where(redraw,self.time+(period/self.dt).long(),self.stimulus_at)
         enabled = (elapsed>=.45)&(elapsed<(self.horizon*self.dt-.7))
+        enabled &= ~self.recovery_lanes
         self.cmd = self.stimulus*enabled[:,None]
 
     def observe3(self, store=False):
@@ -172,6 +202,8 @@ class World(StageCar):
         return x, torch.cat((x,privileged),dim=1)
 
     def controls(self, action):
+        if self.gpu_duty<1.:
+            begin=time.monotonic()
         if self.task is None:
             # StageCar schedules its force perturbation in seconds. Magnitude follows the measured skill level.
             self.motion_stage = .20*float(self.phase)
@@ -221,4 +253,14 @@ class World(StageCar):
             reward -= fall.float()*2.5
             reward = torch.where(record[:,32]>.5,0.,reward)
         obs,priv = self.observe3(True)
+        if self.gpu_duty<1.:
+            self.duty_steps+=1
+            self.duty_seconds+=time.monotonic()-begin
+            if self.duty_steps==24:
+                start=time.monotonic()
+                torch.cuda.synchronize()
+                self.duty_seconds+=time.monotonic()-start
+                time.sleep(self.duty_seconds*(1/self.gpu_duty-1.))
+                self.duty_steps=0
+                self.duty_seconds=0.
         return obs,priv,reward,fall,timeout,record
