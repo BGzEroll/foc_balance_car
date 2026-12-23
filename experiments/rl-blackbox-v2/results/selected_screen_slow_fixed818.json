@@ -1,0 +1,143 @@
+{
+  "picked": {
+    "checkpoint": "models/slow_fixed818/step-6930432.pt",
+    "steps": 6930432,
+    "passed": 21,
+    "survived": 36,
+    "total": 36,
+    "case_pass": {
+      "hold_val": 3,
+      "step_val": 3,
+      "reverse_val": 0,
+      "turn_val": 3,
+      "slope_val": 3,
+      "impulse_val": 3,
+      "recover_val": 3,
+      "load_val": 0,
+      "combined_screen": 0,
+      "reverse_screen": 0,
+      "terrain_screen": 3,
+      "drive_screen": 0
+    },
+    "grade_recovery_impulse": 12,
+    "active_rmse": 0.2003663317715972
+  },
+  "candidates": [
+    {
+      "checkpoint": "models/slow_fixed818/step-147456.pt",
+      "steps": 147456,
+      "passed": 18,
+      "survived": 36,
+      "total": 36,
+      "case_pass": {
+        "hold_val": 3,
+        "step_val": 3,
+        "reverse_val": 0,
+        "turn_val": 3,
+        "slope_val": 0,
+        "impulse_val": 3,
+        "recover_val": 3,
+        "load_val": 0,
+        "combined_screen": 0,
+        "reverse_screen": 0,
+        "terrain_screen": 3,
+        "drive_screen": 0
+      },
+      "grade_recovery_impulse": 9,
+      "active_rmse": 0.20329768814766136
+    },
+    {
+      "checkpoint": "models/slow_fixed818/step-1769472.pt",
+      "steps": 1769472,
+      "passed": 21,
+      "survived": 36,
+      "total": 36,
+      "case_pass": {
+        "hold_val": 3,
+        "step_val": 3,
+        "reverse_val": 0,
+        "turn_val": 3,
+        "slope_val": 3,
+        "impulse_val": 3,
+        "recover_val": 3,
+        "load_val": 0,
+        "combined_screen": 0,
+        "reverse_screen": 0,
+        "terrain_screen": 3,
+        "drive_screen": 0
+      },
+      "grade_recovery_impulse": 12,
+      "active_rmse": 0.2012795196216802
+    },
+    {
+      "checkpoint": "models/slow_fixed818/step-3538944.pt",
+      "steps": 3538944,
+      "passed": 21,
+      "survived": 36,
+      "total": 36,
+      "case_pass": {
+        "hold_val": 3,
+        "step_val": 3,
+        "reverse_val": 0,
+        "turn_val": 3,
+        "slope_val": 3,
+        "impulse_val": 3,
+        "recover_val": 3,
+        "load_val": 0,
+        "combined_screen": 0,
+        "reverse_screen": 0,
+        "terrain_screen": 3,
+        "drive_screen": 0
+      },
+      "grade_recovery_impulse": 12,
+      "active_rmse": 0.20209857406400128
+    },
+    {
+      "checkpoint": "models/slow_fixed818/step-5308416.pt",
+      "steps": 5308416,
+      "passed": 21,
+      "survived": 36,
+      "total": 36,
+      "case_pass": {
+        "hold_val": 3,
+        "step_val": 3,
+        "reverse_val": 0,
+        "turn_val": 3,
+        "slope_val": 3,
+        "impulse_val": 3,
+        "recover_val": 3,
+        "load_val": 0,
+        "combined_screen": 0,
+        "reverse_screen": 0,
+        "terrain_screen": 3,
+        "drive_screen": 0
+      },
+      "grade_recovery_impulse": 12,
+      "active_rmse": 0.2012913952571024
+    },
+    {
+      "checkpoint": "models/slow_fixed818/step-6930432.pt",
+      "steps": 6930432,
+      "passed": 21,
+      "survived": 36,
+      "total": 36,
+      "case_pass": {
+        "hold_val": 3,
+        "step_val": 3,
+        "reverse_val": 0,
+        "turn_val": 3,
+        "slope_val": 3,
+        "impulse_val": 3,
+        "recover_val": 3,
+        "load_val": 0,
+        "combined_screen": 0,
+        "reverse_screen": 0,
+        "terrain_screen": 3,
+        "drive_screen": 0
+      },
+      "grade_recovery_impulse": 12,
+      "active_rmse": 0.2003663317715972
+    }
+  ],
+  "selection": "validation only; total pass, terrain/recovery/impulse pass, survival, active RMS"
+}

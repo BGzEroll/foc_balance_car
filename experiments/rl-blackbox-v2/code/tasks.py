@@ -84,5 +84,12 @@ STRESS=[Task(f"drive_{delay}_{kt}","combined",amplitude=.23,period=2.1,turn=1.05
              delay=delay*.001,kt=kt*.01,voltage=6.8,tier="parameter_scan")
         for delay in (2,5,9) for kt in (70,85,100)]
 STRESS.append(Task("long_disturb","long",amplitude=.28,period=1.55,turn=1.35,push=1.9,duration=30.))
+STRESS.append(Task("rest_contact","recovery",tilt=1.74,tier="limit"))
+TRANSFER=[
+    Task("load_hold","static",variant="payload",tier="extrapolation"),
+    Task("load_step","step",variant="payload",amplitude=.41,tier="extrapolation"),
+    Task("load_stop","position",variant="payload",amplitude=.22,tier="extrapolation"),
+    Task("load_mix","combined",variant="payload",amplitude=.27,period=2.15,turn=1.25,tier="extrapolation"),
+]
 COURSE_BANDS=((.18,.40),(.45,.65),(.71,.95),(1.03,1.29))
 COURSE_END=1.46

@@ -8,8 +8,9 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt
+from matplotlib import font_manager
 from matplotlib.backends.backend_pdf import PdfPages
-from tasks import TEST,SCREEN,SWEEP,STRESS
+from tasks import TEST,SCREEN,SWEEP,STRESS,TRANSFER
 from metrics import score
 
 ROOT=Path(__file__).resolve().parents[1];RUN=ROOT/"runs"
@@ -43,7 +44,7 @@ def mean(rs,k):
 def rescore(method,rows):
     path=RUN/f"{method}.npz"
     if not path.exists() or not rows:return
-    tasks={t.name:t for t in (*TEST,*SCREEN,*SWEEP,*STRESS)}
+    tasks={t.name:t for t in (*TEST,*SCREEN,*SWEEP,*STRESS,*TRANSFER)}
     with np.load(path) as bundle:
         if "dt" not in bundle:return
         updated={case:[score(t,tasks[case],float(bundle["dt"])) for t in bundle[case]]
@@ -90,7 +91,7 @@ def make():
     base={(r["case"],r["repeats"]):r for r in gs.get(("LQI_matched","test"),[]) if int(r["passed"])}
     fairness=[]
     for (name,phase),row in gs.items():
-        if phase!="test" or name.startswith("prior_"):continue
+        if phase!="test" or name in ("LQI_matched","score_still","score_weak"):continue
         twin=[]
         for r in row:
             b=base.get((r["case"],r["repeats"]))
@@ -132,6 +133,21 @@ def figures(primary,gs,cs,train,fair):
             ax.set_title(title);ax.set_xlabel("百万环境步");ax.grid(alpha=.2)
         axs[0,0].legend(fontsize=6,ncol=2)
         pdf.savefig(fig);fig.savefig(RUN/"训练收敛.png",dpi=150);plt.close(fig)
+
+        selections=sorted(RUN.glob("selected_screen_*.json"))
+        if selections:
+            fig,axs=plt.subplots(2,1,sharex=True,figsize=(11,7),layout="constrained")
+            for path in selections:
+                detail=json.loads(path.read_text());c=detail["candidates"]
+                name=path.stem.removeprefix("selected_screen_")
+                steps=[x["steps"]/1e6 for x in c]
+                axs[0].plot(steps,[x["passed"]/x["total"] for x in c],".-",label=name)
+                axs[1].plot(steps,[x["active_rmse"] for x in c],".-",label=name)
+            axs[0].set_ylabel("严格任务通过率");axs[1].set_ylabel("活动 RMSE m/s")
+            axs[1].set_xlabel("百万环境步")
+            for ax in axs:ax.grid(alpha=.22)
+            axs[0].legend(ncol=2,fontsize=8)
+            pdf.savefig(fig);fig.savefig(RUN/"检查点独立验证.png",dpi=150);plt.close(fig)
 
         base="LQI_matched"
         chosen=[m for m in (base,"prior_terrain_s808",primary,"preview_physical") if (RUN/f"{m}.npz").exists()]
@@ -201,10 +217,28 @@ def figures(primary,gs,cs,train,fair):
             fig.colorbar(im,ax=axes.ravel().tolist(),label="严格通过比例")
             pdf.savefig(fig);fig.savefig(RUN/"驱动力与延迟.png",dpi=150);plt.close(fig)
 
+        if fair:
+            fig,ax=plt.subplots(figsize=(10,6),layout="constrained")
+            for row in fair:
+                x=row["actor_energy"]/row["LQI_energy"]
+                y=row["actor_pitch"]-row["LQI_pitch"]
+                ax.scatter(x,y,s=20+1.3*row["n"])
+                ax.annotate(f"{row['method']} ({row['n']})",(x,y),xytext=(4,4),textcoords="offset points",fontsize=7)
+            ax.axvline(1,ls=":",color="gray");ax.axhline(0,ls=":",color="gray")
+            ax.grid(alpha=.18);ax.set_xscale("log")
+            ax.set(xlabel="Actor / LQI 的电流平方积分",ylabel="Actor − LQI 的俯仰 RMS °",
+                   title="只比较双方均通过且运动增益相近的配对试验")
+            pdf.savefig(fig);fig.savefig(RUN/"配对电流与姿态.png",dpi=150);plt.close(fig)
+
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--primary",default="test_responsive_teacher414")
     p.add_argument("--tables-only",action="store_true")
+    p.add_argument("--font",type=Path,help="CJK font file when the font is unavailable in Matplotlib's cache")
     a=p.parse_args()
+    if a.font:
+        font_manager.fontManager.addfont(a.font)
+        plt.rcParams["font.family"]=font_manager.FontProperties(fname=a.font).get_name()
+        if a.font.suffix.lower()==".otf":plt.rcParams["pdf.fonttype"]=3
     gs,cs,train,fair=make()
     if not a.tables_only:figures(a.primary,gs,cs,train,fair)

@@ -1,0 +1,143 @@
+{
+  "picked": {
+    "checkpoint": "models/gru_responsive616/step-1966080.pt",
+    "steps": 1966080,
+    "passed": 21,
+    "survived": 36,
+    "total": 36,
+    "case_pass": {
+      "hold_val": 3,
+      "step_val": 3,
+      "reverse_val": 0,
+      "turn_val": 3,
+      "slope_val": 3,
+      "impulse_val": 3,
+      "recover_val": 3,
+      "load_val": 0,
+      "combined_screen": 0,
+      "reverse_screen": 0,
+      "terrain_screen": 3,
+      "drive_screen": 0
+    },
+    "grade_recovery_impulse": 12,
+    "active_rmse": 0.1967439109147208
+  },
+  "candidates": [
+    {
+      "checkpoint": "models/gru_responsive616/step-122880.pt",
+      "steps": 122880,
+      "passed": 21,
+      "survived": 36,
+      "total": 36,
+      "case_pass": {
+        "hold_val": 3,
+        "step_val": 3,
+        "reverse_val": 0,
+        "turn_val": 3,
+        "slope_val": 3,
+        "impulse_val": 3,
+        "recover_val": 3,
+        "load_val": 0,
+        "combined_screen": 0,
+        "reverse_screen": 0,
+        "terrain_screen": 3,
+        "drive_screen": 0
+      },
+      "grade_recovery_impulse": 12,
+      "active_rmse": 0.19705706480882032
+    },
+    {
+      "checkpoint": "models/gru_responsive616/step-1966080.pt",
+      "steps": 1966080,
+      "passed": 21,
+      "survived": 36,
+      "total": 36,
+      "case_pass": {
+        "hold_val": 3,
+        "step_val": 3,
+        "reverse_val": 0,
+        "turn_val": 3,
+        "slope_val": 3,
+        "impulse_val": 3,
+        "recover_val": 3,
+        "load_val": 0,
+        "combined_screen": 0,
+        "reverse_screen": 0,
+        "terrain_screen": 3,
+        "drive_screen": 0
+      },
+      "grade_recovery_impulse": 12,
+      "active_rmse": 0.1967439109147208
+    },
+    {
+      "checkpoint": "models/gru_responsive616/step-3932160.pt",
+      "steps": 3932160,
+      "passed": 21,
+      "survived": 36,
+      "total": 36,
+      "case_pass": {
+        "hold_val": 3,
+        "step_val": 3,
+        "reverse_val": 0,
+        "turn_val": 3,
+        "slope_val": 3,
+        "impulse_val": 3,
+        "recover_val": 3,
+        "load_val": 0,
+        "combined_screen": 0,
+        "reverse_screen": 0,
+        "terrain_screen": 3,
+        "drive_screen": 0
+      },
+      "grade_recovery_impulse": 12,
+      "active_rmse": 0.19852742358344677
+    },
+    {
+      "checkpoint": "models/gru_responsive616/step-5898240.pt",
+      "steps": 5898240,
+      "passed": 21,
+      "survived": 36,
+      "total": 36,
+      "case_pass": {
+        "hold_val": 3,
+        "step_val": 3,
+        "reverse_val": 0,
+        "turn_val": 3,
+        "slope_val": 3,
+        "impulse_val": 3,
+        "recover_val": 3,
+        "load_val": 0,
+        "combined_screen": 0,
+        "reverse_screen": 0,
+        "terrain_screen": 3,
+        "drive_screen": 0
+      },
+      "grade_recovery_impulse": 12,
+      "active_rmse": 0.19904722895341934
+    },
+    {
+      "checkpoint": "models/gru_responsive616/step-6881280.pt",
+      "steps": 6881280,
+      "passed": 21,
+      "survived": 36,
+      "total": 36,
+      "case_pass": {
+        "hold_val": 3,
+        "step_val": 3,
+        "reverse_val": 0,
+        "turn_val": 3,
+        "slope_val": 3,
+        "impulse_val": 3,
+        "recover_val": 3,
+        "load_val": 0,
+        "combined_screen": 0,
+        "reverse_screen": 0,
+        "terrain_screen": 3,
+        "drive_screen": 0
+      },
+      "grade_recovery_impulse": 12,
+      "active_rmse": 0.1983346890182234
+    }
+  ],
+  "selection": "validation only; total pass, terrain/recovery/impulse pass, survival, active RMS"
+}

@@ -8,11 +8,12 @@ from imageio_ffmpeg import get_ffmpeg_exe
 from OpenGL.GL import glGetString,GL_RENDERER
 from plant import scene_xml
 from tasks import TEST
+from metrics import score
 
 titles={"step":"原始速度阶跃","hard_step":"±0.54 m/s 加速和制动","rapid_reverse":"0.48 秒连续反向",
         "combined":"纵向与转向联合","large_recover":"大初始倾角恢复","course":"实物理赛道及检查点",
         "latency":"低电压、弱执行器和较大时延","support":"支撑姿态尝试","brake":"松杆制动",
-        "slope":"5° 坡面","midrun_dynamics":"运行中驱动力变化","impulse":"外力恢复"}
+        "slope":"5° 坡面","midrun_dynamics":"运行中驱动力变化","impulse":"外力恢复","position":"定位与停车"}
 task_map={x.name:x for x in TEST}
 
 def render(a):
@@ -80,14 +81,17 @@ def render(a):
         task=task_map[name]
         l,r=[b[name][0] for b in (L,R)]
         shown=float(duration) if sep else task.duration
+        dt=float(L["dt"])
         status=[]
         for tr in (l,r):
             stop=np.flatnonzero(np.isfinite(tr[:,14]))
             status.append((int(stop[-1])+1,bool((tr[stop,12]>.5).any())))
+        verdicts=[score(tr,task,dt) for tr in (l,r)]
+        label=lambda s: "通过" if s["passed"] else "存活 / 任务失败" if s["survived"] else "失稳"
         slate(f"{order:02d}  {titles.get(name,name)}",
               [f"固定复现种子的第一组轨迹   ·   物理场景 {task.variant}",
-               f"展示仿真前 {shown:.1f} s，等速播放。命令门槛与完整轨迹见报告。"],1.6)
-        dt=float(L["dt"])
+               f"全程验收   LQI {label(verdicts[0])}   ·   Actor {label(verdicts[1])}",
+               f"摘录仿真前 {shown:.1f} s，等速播放。命令门槛与完整轨迹见报告。"],1.6)
         for i in range(round(shown*a.fps)):
             sec=i/a.fps
             im=Image.new("RGB",(WIDTH,HEIGHT),"#101b2a")

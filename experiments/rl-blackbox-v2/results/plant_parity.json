@@ -1,0 +1,53 @@
+[
+  {
+    "initial_tilt": 0.08,
+    "qpos_maxdiff_first_125ms": 2.086162567138672e-07,
+    "body_contact_cpu_gpu": [
+      802,
+      802
+    ],
+    "first_failure_cpu_gpu": [
+      0.445,
+      0.445
+    ],
+    "max_angle_cpu_gpu": [
+      3.1415927410125732,
+      3.1415927410125732
+    ],
+    "backend_faults_gpu": 0
+  },
+  {
+    "initial_tilt": 0.55,
+    "qpos_maxdiff_first_125ms": 4.76837158203125e-07,
+    "body_contact_cpu_gpu": [
+      871,
+      871
+    ],
+    "first_failure_cpu_gpu": [
+      0.33,
+      0.33
+    ],
+    "max_angle_cpu_gpu": [
+      3.141592502593994,
+      3.141592502593994
+    ],
+    "backend_faults_gpu": 0
+  },
+  {
+    "initial_tilt": 0.92,
+    "qpos_maxdiff_first_125ms": 3.5762786865234375e-07,
+    "body_contact_cpu_gpu": [
+      891,
+      891
+    ],
+    "first_failure_cpu_gpu": [
+      1.1500000000000001,
+      1.1500000000000001
+    ],
+    "max_angle_cpu_gpu": [
+      3.1415927410125732,
+      3.1415927410125732
+    ],
+    "backend_faults_gpu": 0
+  }
+]

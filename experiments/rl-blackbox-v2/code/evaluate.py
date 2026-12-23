@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import torch as t
 from plant import ROOT,StageCar,LEGACY
-from tasks import TEST,VALID,SCREEN,SWEEP,STRESS,command
+from tasks import TEST,VALID,SCREEN,SWEEP,STRESS,TRANSFER,command
 from metrics import score
 from train import Policy
 from ppo import Net
@@ -112,15 +112,15 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--name",required=True);p.add_argument("--model",type=Path)
     p.add_argument("--n",type=int,default=8)
-    p.add_argument("--split",choices=("test","valid","screen","sweep","stress"),default="test")
+    p.add_argument("--split",choices=("test","valid","screen","sweep","stress","transfer"),default="test")
     p.add_argument("--mode",choices=("dob","nodob","retuned","still","weak","forget","reset_mid"),default="dob")
     p.add_argument("--case",nargs="+")
     p.add_argument("--no-traces",action="store_true")
     opt=p.parse_args()
     t.set_num_threads(1)
-    suite={"valid":VALID,"screen":SCREEN,"test":TEST,"sweep":SWEEP,"stress":STRESS}[opt.split]
+    suite={"valid":VALID,"screen":SCREEN,"test":TEST,"sweep":SWEEP,"stress":STRESS,"transfer":TRANSFER}[opt.split]
     selected=set(opt.case or [s.name for s in suite])
-    base_seed={"test":628011,"valid":437681,"screen":437681,"sweep":853102,"stress":911407}[opt.split]
+    base_seed={"test":628011,"valid":437681,"screen":437681,"sweep":853102,"stress":911407,"transfer":701781}[opt.split]
     rows=[];data={}
     for j,task in enumerate(suite):
         if task.name not in selected:continue

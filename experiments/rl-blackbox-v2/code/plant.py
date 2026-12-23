@@ -147,9 +147,14 @@ class StageCar(Car):
         if self.task and self.task.kind=="recovery":
             # Reserve full positive and negative cases. Large tilts are not teleported upright.
             tilt=t.where(p[:,0]>=0,1.,-1.)*limit*(.91+.09*p[:,0].abs())
+        if self.task and self.task.name=="rest_contact":
+            tilt=t.where(p[:,0]>=0,limit,-limit)
         z0=(tilt.cos()[:,None]*self.box[:,1]-tilt.sin()[:,None]*self.box[:,0]
             -tilt.sin().abs()[:,None]*self.box[:,2]-tilt.cos().abs()[:,None]*self.box[:,3])
         height=t.maximum(self.support_z,-z0.min(1).values-.00008)
+        if self.task and self.task.name=="rest_contact":
+            # Passive CAD model settles on top edge and tires at this height and pitch.
+            height=t.full_like(height,.0323)
         q[:,2]=t.where(mask,height,q[:,2])
         q[:,3]=t.where(mask,(tilt*.5).cos(),q[:,3])
         q[:,5]=t.where(mask,(tilt*.5).sin(),q[:,5])
