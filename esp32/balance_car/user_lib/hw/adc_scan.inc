@@ -1,13 +1,13 @@
 // 仅在 PWM 强制低、ADC 校准完成后运行。分别比较母线跳变后首读和重复读。
 void scan()
 {
-    const auto amp = SENS.sar_amp_ctrl1.val;
-    const auto amp2 = SENS.sar_amp_ctrl2.val;
+    const auto amp = 0xa000aUL;
+    const auto amp2 = 0xa0000UL;
     const auto cycle = REGI2C_READ_MASK(I2C_SAR_ADC, ADC_SAR1_SAMPLE_CYCLE_ADDR);
     printf("SAR div=%u amp=%lx/%lx cycle=%u power=%u\n",unsigned(SENS.sar_reader1_ctrl.sar1_clk_div),
-           amp,amp2,unsigned(cycle),unsigned(SENS.sar_power_xpd_sar.force_xpd_sar));
+           SENS.sar_amp_ctrl1.val,SENS.sar_amp_ctrl2.val,unsigned(cycle),unsigned(SENS.sar_power_xpd_sar.force_xpd_sar));
     struct Test { unsigned div, wait, sample; };
-    const Test tests[]={{1,0,cycle},{0,1,1},{0,1,2},{0,1,3},{0,1,4},{0,1,5},{0,1,6},{0,1,7},{1,1,3},{1,1,5},{1,1,7},{1,0,cycle}};
+    const Test tests[]={{1,0,1},{0,1,1},{0,1,2},{0,1,3},{0,1,4},{1,1,2},{1,0,1},{0,1,2}};
     for(auto t:tests) {
         adc_ll_set_sar_clk_div(ADC_UNIT_1,t.div);
         SENS.sar_amp_ctrl1.val=t.wait?0x10001:amp;

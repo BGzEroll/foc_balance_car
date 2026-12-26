@@ -1,4 +1,7 @@
 #include "motor.h"
+#include <type_traits>
+#include "esp_private/esp_clk.h"
+#include "soc/rtc_cntl_reg.h"
 #include "dob_probe.h"
 #include "timing.h"
 #include "current_probe.h"
@@ -173,6 +176,9 @@ namespace adc
      * @return true 在范围内
      */
 
+#ifdef FOC_CHARACTERIZE
+#include "adc_scan.inc"
+#endif
     bool IRAM_ATTR valid_bus(uint16_t raw)
     {
         return raw >= bus_low && raw <= bus_high;
@@ -989,6 +995,9 @@ namespace foc
         }
     }
 
+#ifdef FOC_CHARACTERIZE
+#include "bench_math.inc"
+#endif
     void probe_wave(float turns, float &sn, float &cs)
     {
         sincos((turns-int(turns))*TWO_PI,sn,cs);
@@ -1675,6 +1684,16 @@ namespace motor
 
             adc::init();
             foc::init();
+#ifdef FOC_CHARACTERIZE
+            printf("INFO freq=%d/%d fast_src=%d\n",esp_clk_cpu_freq(),esp_clk_apb_freq(),int(REG_GET_FIELD(RTC_CNTL_CLK_CONF_REG, RTC_CNTL_FAST_CLK_RTC_SEL)));
+            adc::scan();
+            foc::compare_math<4096,0>();
+            foc::compare_math<512,0>();
+            foc::compare_math<256,0>();
+            foc::compare_math<1024,1>();
+            foc::compare_math<512,2>();
+            foc::compare_math<512,3>();
+#endif
     
             const bool ok = sensor::init();
             if(ok)pwm::start_timers();
