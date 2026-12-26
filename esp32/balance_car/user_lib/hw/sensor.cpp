@@ -1496,6 +1496,8 @@ namespace sensor
         if(i2c::complete(i2c::left))
         {
             handle_left_encoder();
+            // 两条总线都完成时，对第二条延后一轮轮询，优先检查新电流。
+            if(!allow_recovery)return;
         }
 
         if(i2c::complete(i2c::right))

@@ -27,6 +27,9 @@ inline Point points[2][300];
 inline unsigned captured[2],step;
 
 #ifdef FOC_BENCH
+struct Profile {uint64_t cycles; unsigned n, worst;};
+inline Profile production[2]{};
+inline unsigned profile=0;
 inline unsigned prediction=1, floor_ticks=2080;
 #else
 constexpr unsigned prediction=1, floor_ticks=2080;

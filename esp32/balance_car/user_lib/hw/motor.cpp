@@ -139,7 +139,7 @@ namespace adc
      * @return true 转换完成
      * @return false ADC 忙或转换超时
      */
-    bool IRAM_ATTR read(adc_channel_t channel, uint16_t &raw)
+    inline bool IRAM_ATTR read(adc_channel_t channel, uint16_t &raw)
     {
         const uint32_t idle = esp_cpu_get_cycle_count();
 
@@ -507,10 +507,10 @@ namespace pwm
      *
      * @return true 数据一致
      */
-    bool get_sample(uint32_t index, sample &out)
+    bool get_sample(uint32_t index, uint32_t seen, sample &out)
     {
         const auto &value=drive[index].latest;
-        if(__atomic_load_n(&value.sequence,__ATOMIC_ACQUIRE)==out.sequence)return false;
+        if(__atomic_load_n(&value.sequence,__ATOMIC_ACQUIRE)==seen)return false;
         const auto level=portSET_INTERRUPT_MASK_FROM_ISR();
         out=value;
         portCLEAR_INTERRUPT_MASK_FROM_ISR(level);
@@ -1643,7 +1643,7 @@ namespace motor
                 target.iq_A=(index?1.f:-1.f)*(dt<4000?0.f:dt<12000?.5f:dt<20000?-.5f:0.f);
 #endif
 #ifdef FOC_BENCH
-            auto math_start=esp_cpu_get_cycle_count();
+            auto math_start=timing::enabled?esp_cpu_get_cycle_count():0;
 #endif
             if(!foc::update(
                 index, sample, encoder, target,
@@ -1790,10 +1790,7 @@ namespace motor
                 for(uint32_t index = 0; index < 2; ++index)
                 {
                     pwm::sample sample{};
-                    sample.sequence=calibration.seen_sequence[index];
-
-                    if(!pwm::get_sample(index, sample) ||
-                       sample.sequence == calibration.seen_sequence[index])
+                    if(!pwm::get_sample(index, calibration.seen_sequence[index], sample))
                     {
                         continue;
                     }
@@ -1837,7 +1834,14 @@ namespace motor
 #endif
                     process_sample(index, sample, encoder);
 #ifdef FOC_BENCH
-                    if(timing::enabled)timing::foc_cycles+=esp_cpu_get_cycle_count()-start;
+                    const unsigned cycles=esp_cpu_get_cycle_count()-start;
+                    if(timing::enabled)timing::foc_cycles+=cycles;
+                    if(timing::profile && running) {
+                        auto &m=timing::production[index];
+                        m.cycles+=cycles;
+                        ++m.n;
+                        if(cycles>m.worst)m.worst=cycles;
+                    }
                     timing::record(timing::EXEC_L+index, uint32_t(esp_timer_get_time())-compute_start);
 #endif
                 }
@@ -1849,6 +1853,10 @@ namespace motor
                         sensor::set_motor_current(0, 0.0f);
                         sensor::set_motor_current(1, 0.0f);
                     }
+                    // 另一轮已到样时先返回处理，避免两次总线收尾叠到一次 FOC 之前。
+                    if(__atomic_load_n(&pwm::drive[0].latest.sequence,__ATOMIC_ACQUIRE)!=calibration.seen_sequence[0] ||
+                       __atomic_load_n(&pwm::drive[1].latest.sequence,__ATOMIC_ACQUIRE)!=calibration.seen_sequence[1])
+                        continue;
                     auto start=timing::enabled?esp_cpu_get_cycle_count():0;
                     sensor::poll(!pwm::is_requested());
                     if(timing::enabled) {

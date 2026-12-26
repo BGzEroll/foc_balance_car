@@ -68,6 +68,16 @@ inline bool receive(const char *line, int64_t now, const balance::status &b) {
         target.position_m=b.controller.distance_m;target.yaw_rad=b.measured.yaw_rad;
         balance::set_reference(target);puts("HOLDING");return true;}
     if(!strncmp(line,"ENCODER ",8)) { sensor::use_retained_pointer(line[8]=='1');puts("ENCODER SET");return true; }
+    if(!strcmp(line,"PROFILE")) {
+        for(auto &v:timing::production)v={};
+        __atomic_store_n(&timing::profile,1U,__ATOMIC_RELEASE);
+        vTaskDelay(pdMS_TO_TICKS(2000));
+        __atomic_store_n(&timing::profile,0U,__ATOMIC_RELEASE);
+        vTaskDelay(1);
+        for(auto &v:timing::production)printf("FAST %u %llu %u\n",v.n,v.cycles,v.worst);
+        puts("END profile");
+        return true;
+    }
     if(!strcmp(line,"TIMING START")) {
         __atomic_store_n(&timing::enabled,0U,__ATOMIC_RELEASE); vTaskDelay(pdMS_TO_TICKS(2));
         for(auto &s:timing::stats) s={};

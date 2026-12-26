@@ -95,6 +95,10 @@ if __name__=='__main__':
         wait('PAD ')
         for cmd in matrix(args.suite):
             if not cmd.strip() or cmd.startswith('#'):continue
+            if cmd=='PROFILE':
+                send(cmd)
+                wait('END profile',5)
+                continue
             if cmd.startswith(('MODE ','PI ','IMU ','PHASE ')):
                 send(cmd)
                 wait(cmd.split()[0]+' ')
