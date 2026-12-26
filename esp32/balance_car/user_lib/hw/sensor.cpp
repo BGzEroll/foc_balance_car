@@ -8,6 +8,7 @@
 #include <math.h>
 #include <cstdio>
 #include "driver/i2c_master.h"
+#include "hal/i2c_ll.h"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -43,6 +44,9 @@ namespace i2c
             volatile uint64_t completion_time_us = 0;
             uint64_t submitted_us = 0;
             bool pending = false;
+            i2c_dev_t *hw;
+            uint8_t *rx;
+            unsigned length;
             bool encoder_pointer = false;
             uint16_t address = DEFAULT_ADDRESS;
         };
@@ -50,66 +54,13 @@ namespace i2c
         context left;
         context right;
 
-        TaskHandle_t task_handle = nullptr;
-
-        /**
-         * @brief I2C 异步事务完成回调
-         *
-         * @param[in] arg I2C 上下文
-         *
-         * @return true 已唤醒高优先级任务
-         * @return false 未唤醒高优先级任务
-         */
-        bool done_callback(
-            i2c_master_dev_handle_t,
-            const i2c_master_event_data_t *,
-            void *arg)
-        {
-            auto *ctx = static_cast<context *>(arg);
-
-            timing::i2c_core[ctx==&right]=xPortGetCoreID();
-            ctx->completion_time_us = sys_time::get_us_tick();
-
-            BaseType_t task_woken = pdFALSE;
-            xTaskNotifyFromISR(
-                task_handle,
-                ctx->notify_bit,
-                eSetBits,
-                &task_woken);
-
-            if(task_woken == pdTRUE)
-            {
-                portYIELD_FROM_ISR();
-            }
-
-            return task_woken == pdTRUE;
-        }
-
-        void enable_async(context &ctx)
-        {
-            i2c_master_event_callbacks_t callbacks{};
-            callbacks.on_trans_done = done_callback;
-            ESP_ERROR_CHECK(i2c_master_register_event_callbacks(ctx.dev,&callbacks,&ctx));
-        }
-
-        /**
-         * @brief 初始化 I2C 总线
-         *
-         * @param[in, out] ctx I2C 上下文
-         * @param[in] port I2C 控制器
-         * @param[in] sda SDA 引脚
-         * @param[in] scl SCL 引脚
-         * @param[in] frequency 总线频率
-         * @param[in] notify_bit 任务通知位
-         */
         void init_bus(
             context &ctx,
             i2c_port_num_t port,
             gpio_num_t sda,
             gpio_num_t scl,
             uint32_t frequency,
-            uint32_t notify_bit,
-            bool asynchronous = true)
+            uint32_t notify_bit)
         {
             ctx.notify_bit = notify_bit;
             ctx.encoder_pointer = false;
@@ -121,7 +72,7 @@ namespace i2c
             bus_config.scl_io_num = scl;
             bus_config.clk_source = I2C_CLK_SRC_DEFAULT;
             bus_config.glitch_ignore_cnt = 7;
-            bus_config.trans_queue_depth = asynchronous ? 1 : 0;
+            ctx.hw = I2C_LL_GET_HW(port);
 
             ESP_ERROR_CHECK(
                 i2c_new_master_bus(
@@ -139,7 +90,7 @@ namespace i2c
                     &dev_config,
                     &ctx.dev));
 
-            if(asynchronous) enable_async(ctx);
+
         }
     }
 
@@ -150,7 +101,7 @@ namespace i2c
      */
     void init(TaskHandle_t sensor_task)
     {
-        task_handle = sensor_task;
+
 
         init_bus(
             left,
@@ -158,7 +109,7 @@ namespace i2c
             LEFT_SDA,
             LEFT_SCL,
             LEFT_FREQ_HZ,
-            LEFT_DONE, false);
+            LEFT_DONE);
 
         init_bus(
             right,
@@ -166,7 +117,7 @@ namespace i2c
             RIGHT_SDA,
             RIGHT_SCL,
             RIGHT_FREQ_HZ,
-            RIGHT_DONE, false);
+            RIGHT_DONE);
     }
 
     /**
@@ -179,37 +130,7 @@ namespace i2c
     void rebuild(context &ctx)
     {
         ESP_ERROR_CHECK(i2c_master_bus_reset(ctx.bus));
-        ESP_ERROR_CHECK(i2c_master_bus_rm_device(ctx.dev));
-        ESP_ERROR_CHECK(i2c_del_master_bus(ctx.bus));
-
-        ctx.bus = nullptr;
-        ctx.dev = nullptr;
-        ctx.pending = false;
-        ctx.completion_time_us = 0;
-        ctx.submitted_us = 0;
-
-        ulTaskNotifyValueClear(nullptr, ctx.notify_bit);
-
-        if(&ctx == &left)
-        {
-            init_bus(
-                ctx,
-                LEFT_PORT,
-                LEFT_SDA,
-                LEFT_SCL,
-                LEFT_FREQ_HZ,
-                LEFT_DONE);
-        }
-        else
-        {
-            init_bus(
-                ctx,
-                RIGHT_PORT,
-                RIGHT_SDA,
-                RIGHT_SCL,
-                RIGHT_FREQ_HZ,
-                RIGHT_DONE);
-        }
+        ctx.encoder_pointer=false;
     }
 
     /**
@@ -238,26 +159,55 @@ namespace i2c
     void read(context &ctx, const uint8_t *reg, uint8_t *data, size_t size)
     {
 
-        ctx.submitted_us = sys_time::get_us_tick();
-        ctx.pending = true;
-
-        // 超时由 sensor::poll() 统一检测与恢复
-        // 不能在这里等待事务完成
-        const bool encoder = ctx.address == DEFAULT_ADDRESS;
-        if(encoder && *reg == 0x0C && ctx.encoder_pointer &&
-           __atomic_load_n(&retained_pointer, __ATOMIC_RELAXED))
-        {
-            i2c_master_receive(ctx.dev, data, size, 0);
-            return;
+        // 最长 7 条命令、14 字节，一次填完硬件命令表及 FIFO。
+        auto *hw=ctx.hw;
+        ctx.pending=true;
+        ctx.rx=data;
+        ctx.length=size;
+        const bool encoder=ctx.address==DEFAULT_ADDRESS;
+        const bool retained=encoder && ctx.encoder_pointer && retained_pointer;
+        if(encoder) ctx.encoder_pointer=*reg==0x0C;
+        i2c_ll_disable_intr_mask(hw,I2C_LL_INTR_MASK);
+        i2c_ll_clear_intr_mask(hw,I2C_LL_INTR_MASK);
+        i2c_ll_txfifo_rst(hw);
+        i2c_ll_rxfifo_rst(hw);
+        int pos=0;
+        auto command=[&](unsigned op,unsigned bytes=0,bool nack=false){
+            i2c_ll_hw_cmd_t cmd{};
+            cmd.op_code=op;
+            cmd.byte_num=bytes;
+            cmd.ack_en=op==I2C_LL_CMD_WRITE;
+            cmd.ack_val=nack;
+            i2c_ll_master_write_cmd_reg(hw,cmd,pos++);
+        };
+        const auto addr=uint8_t(ctx.address<<1);
+        const uint8_t tx[]={addr,*reg,uint8_t(addr|1)};
+        if(!retained) {
+            command(I2C_LL_CMD_RESTART);
+            command(I2C_LL_CMD_WRITE,2);
         }
-        if(encoder) ctx.encoder_pointer = *reg == 0x0C;
-        i2c_master_transmit_receive(
-            ctx.dev,
-            reg,
-            1,
-            data,
-            size,
-            0);
+        i2c_ll_write_txfifo(hw,tx+(retained?2:0),retained?1:3);
+        command(I2C_LL_CMD_RESTART);
+        command(I2C_LL_CMD_WRITE,1);
+        command(I2C_LL_CMD_READ,size-1);
+        command(I2C_LL_CMD_READ,1,true);
+        command(I2C_LL_CMD_STOP);
+        i2c_ll_update(hw);
+        ctx.submitted_us=sys_time::get_us_tick();
+        i2c_ll_start_trans(hw);
+    }
+
+    bool complete(context &ctx)
+    {
+        auto *hw=ctx.hw;
+        unsigned flags=hw->int_raw.val;
+        if(!(flags&I2C_LL_INTR_MST_COMPLETE) ||
+           flags&(I2C_LL_INTR_NACK|I2C_LL_INTR_TIMEOUT|I2C_LL_INTR_ARBITRATION) ||
+           hw->sr.rxfifo_cnt!=ctx.length) return false;
+        ctx.completion_time_us=sys_time::get_us_tick();
+        timing::i2c_core[&ctx==&right]=xPortGetCoreID();
+        i2c_ll_read_rxfifo(hw,ctx.rx,ctx.length);
+        return true;
     }
 
     /**
@@ -1480,7 +1430,11 @@ namespace sensor
         {
             auto &ctx=i==0 ? i2c::left : i2c::right;
             uint8_t reg=0x07, config[2]={};
-            ESP_ERROR_CHECK(i2c_master_transmit_receive(ctx.dev,&reg,1,config,2,20));
+            // 冷启动时实测首读偶发 NACK，重新发起一次。
+            auto err=i2c_master_transmit_receive(ctx.dev,&reg,1,config,2,20);
+            if(err==ESP_ERR_INVALID_RESPONSE)
+                err=i2c_master_transmit_receive(ctx.dev,&reg,1,config,2,20);
+            ESP_ERROR_CHECK(err);
             const uint8_t before=config[0];
             // Fixed hardware: normal power, no hysteresis/fast-filter threshold, SF=11.
             // Configure volatile CONF only; never burn OTP.
@@ -1491,9 +1445,7 @@ namespace sensor
             if(config[0]!=0x03 || config[1]!=0x00) return false;
             ctx.pending=false;
         }
-        // Initialization is synchronous. Only runtime sampling uses callbacks.
-        i2c::rebuild(i2c::left);
-        i2c::rebuild(i2c::right);
+
 
         next_imu_time_us =
             sys_time::get_us_tick() + MPU_PERIOD_US;
@@ -1523,12 +1475,12 @@ namespace sensor
             return;
         }
 
-        if(notifications & i2c::LEFT_DONE)
+        if(i2c::complete(i2c::left))
         {
             handle_left_encoder();
         }
 
-        if(notifications & i2c::RIGHT_DONE)
+        if(i2c::complete(i2c::right))
         {
             if(right_reading_imu)
             {

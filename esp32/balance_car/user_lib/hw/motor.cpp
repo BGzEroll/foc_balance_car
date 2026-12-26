@@ -25,7 +25,7 @@
 #include "soc/sens_reg.h"
 
 #include <cstdio>
-#include "dma_test.inc"
+
 namespace adc
 {
     namespace
@@ -44,6 +44,8 @@ namespace adc
         uint16_t bus_low = 0;
         uint16_t bus_high = 4095;
     }
+
+    bool read(adc_channel_t channel, uint16_t &raw);
 
     /**
      * @brief 初始化 ADC1、校准查找表和四路零电流偏置
@@ -84,12 +86,21 @@ namespace adc
 
         ESP_ERROR_CHECK(adc_cali_delete_scheme_curve_fitting(calibration));
 
+        // 先通过驱动配置各通道衰减，再切换到与运行时一致的 RTC ADC1 时序。
+        for(auto ch:CHANNEL) {
+            int raw;
+            ESP_ERROR_CHECK(adc_oneshot_read(handle,ch,&raw));
+        }
+        adc_ll_set_sar_clk_div(ADC_UNIT_1,0);
+        SENS.sar_amp_ctrl1.val=0x10001;
+        SENS.sar_amp_ctrl2.sar_amp_wait3=1;
+        adc_ll_set_sample_cycle(2);
         for(uint32_t n = 0; n < BASELINE_COUNT; ++n)
         {
             for(uint32_t ch = 0; ch < 4; ++ch)
             {
-                int raw = 0;
-                ESP_ERROR_CHECK(adc_oneshot_read(handle, CHANNEL[ch], &raw));
+                uint16_t raw;
+                ESP_ERROR_CHECK(read(CHANNEL[ch],raw)?ESP_OK:ESP_ERR_TIMEOUT);
                 offset_V[ch] += voltage_mv[raw] * (0.001f / BASELINE_COUNT);
             }
         }
@@ -132,22 +143,24 @@ namespace adc
             }
         }
 
-        adc_oneshot_ll_set_channel(ADC_UNIT_1, channel);
-        adc_oneshot_ll_start(ADC_UNIT_1, true);
-
+        // 写 0 再写 1 启动，省去 LL 内部的重复等待及三次寄存器读改写。
+        const uint32_t select = SENS_MEAS1_START_FORCE | SENS_SAR1_EN_PAD_FORCE |
+                                (1U << (SENS_SAR1_EN_PAD_S + channel));
+        SENS.sar_meas1_ctrl2.val = select;
+        SENS.sar_meas1_ctrl2.val = select | SENS_MEAS1_START_SAR;
         const uint32_t start = esp_cpu_get_cycle_count();
-
-        while(!adc_oneshot_ll_get_event(ADC_LL_EVENT_ADC1_ONESHOT_DONE))
+        for(;;)
         {
-            if(esp_cpu_get_cycle_count() - start >= CPU_MHZ * 20 &&
-               !adc_oneshot_ll_get_event(ADC_LL_EVENT_ADC1_ONESHOT_DONE))
+            const uint32_t result = SENS.sar_meas1_ctrl2.val;
+            if(result & SENS_MEAS1_DONE_SAR)
             {
-                return false;
+                raw = result & SENS_MEAS1_DATA_SAR_M;
+                return true;
             }
+            if(esp_cpu_get_cycle_count() - start >= CPU_MHZ * 20 &&
+               !SENS.sar_meas1_ctrl2.meas1_done_sar)
+                return false;
         }
-
-        raw = static_cast<uint16_t>(adc_oneshot_ll_get_raw_result(ADC_UNIT_1));
-        return true;
     }
 
     /**
@@ -157,7 +170,7 @@ namespace adc
      *
      * @return true 在范围内
      */
-#include "adc_scan.inc"
+
     bool IRAM_ATTR valid_bus(uint16_t raw)
     {
         return raw >= bus_low && raw <= bus_high;
@@ -201,7 +214,7 @@ namespace pwm
     constexpr uint32_t PEAK = PERIOD / 2;
     constexpr uint32_t SAMPLE_TIMER_INDEX = 2;
     constexpr int32_t SAMPLE_GUARD_TICKS = 160;
-    constexpr int32_t CONVERSION_TICKS = 800;
+    constexpr int32_t CONVERSION_TICKS = 440;
     constexpr int32_t SAMPLE_LATENCY_TICKS = 160;
     constexpr uint32_t SAMPLE_TIMEOUT_US = 1000;
     // 样本间隔上限之外，给 FOC 运算和下一次影子寄存器提交各留一个 PWM 周期。
@@ -579,6 +592,7 @@ namespace pwm
      */
     bool get_sample(uint32_t index, sample &out)
     {
+        if(samples[index].value.sequence==out.sequence)return false;
         return consume(samples[index], out);
     }
 
@@ -787,7 +801,7 @@ namespace pwm
 
         const uint32_t begin = phase();
 
-        if(begin < 6400 || begin > 7440)
+        if(begin < 6800 || begin > 7600)
         {
             return false;
         }
@@ -800,12 +814,8 @@ namespace pwm
 
         for(uint32_t i = 0; i < 6; ++i)
         {
-            if(duty[i] != queued[i] &&
-               mcpwm_comparator_set_compare_value(comparators[i], duty[i]) != ESP_OK)
-            {
-                trip(motor::fault_code::PWM_UPDATE);
-                return false;
-            }
+            if(duty[i] != queued[i])
+                mcpwm_ll_operator_set_compare_value(&MCPWM0,i/2,i%2,duty[i]);
         }
 
         const uint32_t end = phase();
@@ -981,7 +991,7 @@ namespace pwm
         ESP_ERROR_CHECK(mcpwm_new_timer_sync_src(timer, &sync_config, &sync));
         mcpwm_timer_sync_phase_config_t phase_config{};
         phase_config.sync_src = sync;
-        phase_config.count_value = 1600;
+        phase_config.count_value = 1200;
         phase_config.direction = MCPWM_TIMER_DIRECTION_UP;
         ESP_ERROR_CHECK(mcpwm_timer_set_phase_on_sync(commit_timer, &phase_config));
 
@@ -1044,7 +1054,7 @@ namespace foc
         constexpr float DOB_LIMIT_A = 0.35f;
         constexpr float BUS_LIMIT_RATIO = 0.48f;
         constexpr float POLE_PAIRS = 7.0f;
-        constexpr uint32_t SINE_TABLE_SIZE = 4096;
+        constexpr uint32_t SINE_TABLE_SIZE = 512;
         constexpr uint32_t SINE_TABLE_MASK = SINE_TABLE_SIZE - 1;
         constexpr float MAX_TARGET_A = 6.0f;
         constexpr float OVERCURRENT_A = 6.0f;
@@ -1134,17 +1144,20 @@ namespace foc
                 -0.5f * alpha - 0.8660254f * beta
             };
 
-            const float highest = fmaxf(phase[0], fmaxf(phase[1], phase[2]));
-            const float lowest = fminf(phase[0], fminf(phase[1], phase[2]));
+            const float high = phase[1]>phase[2]?phase[1]:phase[2];
+            const float highest = phase[0]>high?phase[0]:high;
+            const float low = phase[1]<phase[2]?phase[1]:phase[2];
+            const float lowest = phase[0]<low?phase[0]:low;
             const float zero = -0.5f * (highest + lowest);
             pwm::command out{};
+            const float scale = 4000.0f/bus;
             uint32_t *duty[3] = {&out.duty_a, &out.duty_b, &out.duty_c};
 
             for(uint32_t i = 0; i < 3; ++i)
             {
                 const float value =
-                    (0.5f + (phase[i] + zero) / bus) * 4000.0f + 0.5f;
-                const uint32_t count = static_cast<uint32_t>(fmaxf(value, 0.0f));
+                    2000.5f + (phase[i] + zero) * scale;
+                const uint32_t count = static_cast<uint32_t>(value);
                 *duty[i] = count < 320 ? 320 : (count > 3680 ? 3680 : count);
             }
 
@@ -1617,7 +1630,7 @@ namespace motor
                 }
                 else if(elapsed > ALIGN_LOCK_TIMEOUT_US)
                 {
-                    pwm::trip(fault_code::ALIGNMENT, index);
+                    pwm::trip(fault_code::ALIGNMENT, index,0,0,fault_source::NONE,elapsed);
                 }
             }
             else if(calibration.state == stage::SWEEP && elapsed >= ALIGN_SWEEP_US)
@@ -1626,7 +1639,7 @@ namespace motor
 
                 if(fabsf(delta) < ALIGN_MIN_DELTA || fabsf(delta) > ALIGN_MAX_DELTA)
                 {
-                    pwm::trip(fault_code::ALIGNMENT, index);
+                    pwm::trip(fault_code::ALIGNMENT, index,0,0,fault_source::NONE,elapsed);
                 }
                 else
                 {
@@ -1667,7 +1680,7 @@ namespace motor
                 }
                 else if(elapsed > ALIGN_FINAL_TIMEOUT_US)
                 {
-                    pwm::trip(fault_code::ALIGNMENT, index);
+                    pwm::trip(fault_code::ALIGNMENT, index,0,0,fault_source::NONE,elapsed);
                 }
             }
         }
@@ -1786,7 +1799,7 @@ namespace motor
             ESP_ERROR_CHECK(gpio_set_direction(GPIO_NUM_7, GPIO_MODE_OUTPUT));
             ESP_ERROR_CHECK(gpio_set_level(GPIO_NUM_7, 1));
             vTaskDelay(pdMS_TO_TICKS(10));
-            dma_test::run();
+
             adc::init();
             foc::init();
     
@@ -1807,7 +1820,7 @@ namespace motor
             while(true)
             {
                 uint32_t notifications = 0;
-                xTaskNotifyWait(0, UINT32_MAX, &notifications, 0);
+
                 const bool running = calibration.state == stage::RUN;
                 sensor::encoder_data encoders[2];
                 if(running)
@@ -1870,6 +1883,7 @@ namespace motor
                 for(uint32_t index = 0; index < 2; ++index)
                 {
                     pwm::sample sample{};
+                    sample.sequence=calibration.seen_sequence[index];
 
                     if(!pwm::get_sample(index, sample) ||
                        sample.sequence == calibration.seen_sequence[index])
@@ -1936,7 +1950,7 @@ namespace motor
                     __atomic_store_n(&ready, 0U, __ATOMIC_RELEASE);
                 }
 
-                taskYIELD();
+
             }
         }
     }
