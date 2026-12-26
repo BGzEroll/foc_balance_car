@@ -32,14 +32,11 @@ namespace sensor
         imu_data imu;
     };
 
-#ifndef IMU_HZ
-#define IMU_HZ 200
-#endif
 #ifdef FOC_BENCH
-    inline int imu_period_us = 1000000 / IMU_HZ;
+    inline int imu_period_us = 5000;
     inline unsigned setting = 0;
 #else
-    constexpr int imu_period_us = 1000000 / IMU_HZ;
+    constexpr int imu_period_us = 5000;
 #endif
     bool init();
     void use_retained_pointer(bool enabled);

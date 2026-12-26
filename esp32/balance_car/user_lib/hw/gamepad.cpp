@@ -354,6 +354,7 @@ namespace gamepad
 #endif
                         ESP_LOGI(TAG, "LB STOP");
                     }
+#ifndef DIRECT_IQ
                     else if(action == button_action::START)
                     {
                         balance::status control{};
@@ -363,6 +364,7 @@ namespace gamepad
                         const bool started = idle && centered && balance::start(true);
                         ESP_LOGI(TAG, "RB %s", started ? "START" : "IGNORED");
                     }
+#endif
                 }
                 break;
             }

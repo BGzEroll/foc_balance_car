@@ -21,8 +21,8 @@ namespace servo
             {
                 sensor::package s{};
                 motor::foc_info f{};
-                if(!sensor::wait_for_imu() || !sensor::get_package(s) ||
-                   !motor::get_info(f) || !f.ready || f.fault.active)
+                if(!sensor::wait_for_imu() || !sensor::get_package(s) || !motor::get_info(f) || !f.ready ||
+                   f.fault.active)
                     continue;
                 const auto start = esp_timer_get_time();
                 const auto stamp = s.imu.timestamp_us;
@@ -35,36 +35,40 @@ namespace servo
                 timing::record(timing::WAKE, start - stamp);
                 State next{};
                 float angles[2];
-                for(unsigned i=0; i<2; ++i)
+                for(unsigned i = 0; i < 2; ++i)
                 {
                     const auto &e = i ? s.right_encoder : s.left_encoder;
                     const auto &c = f.current[i];
                     const float sign = i ? 1.f : -1.f;
                     const float direction = sign * c.encoder_direction;
                     angles[i] = direction * e.angle_rad;
-                    next.wheel[i] = {e.timestamp_us, c.timestamp_us, angles[i],
-                                     direction * e.speed_rad_s, c.id_A, sign * c.iq_A};
+                    next.wheel[i] = {e.timestamp_us, c.timestamp_us, angles[i], direction * e.speed_rad_s,
+                                     c.id_A,         sign * c.iq_A};
                 }
                 // 悬空轮速不提供地面航向约束。
-                if(!sensor::update_attitude(s, angles, false, false)) continue;
-                for(int i=0; i<3; ++i)
+                if(!sensor::update_attitude(s, angles, false, false))
+                    continue;
+                for(int i = 0; i < 3; ++i)
                 {
                     next.attitude_rad[i] = s.imu.angle[i];
                     next.gyro_rad_s[i] = s.imu.gyro[i];
                     next.acceleration_g[i] = s.imu.acc[i];
                 }
 #ifdef FOC_BENCH
-                if(timing::enabled) {
+                if(timing::enabled)
+                {
                     ++timing::imu_samples;
-                    timing::gyro_sum+=s.imu.gyro[1];
-                    timing::acc_sum+=s.imu.acc[0];
-                    timing::pitch_sum+=s.imu.angle[1];
-                    timing::gyro+=s.imu.gyro[1]*s.imu.gyro[1];
-                    timing::acc+=s.imu.acc[0]*s.imu.acc[0];
-                    timing::angle+=s.imu.angle[1]*s.imu.angle[1];
-                    timing::max_pitch=fmaxf(timing::max_pitch,fabsf(s.imu.angle[1]));
+                    timing::gyro_sum += s.imu.gyro[1];
+                    timing::acc_sum += s.imu.acc[0];
+                    timing::pitch_sum += s.imu.angle[1];
+                    timing::gyro += s.imu.gyro[1] * s.imu.gyro[1];
+                    timing::acc += s.imu.acc[0] * s.imu.acc[0];
+                    timing::angle += s.imu.angle[1] * s.imu.angle[1];
+                    timing::max_pitch = fmaxf(timing::max_pitch, fabsf(s.imu.angle[1]));
                 }
 #endif
+                next.command_us = f.command_us;
+                next.command_sequence = f.command_sequence;
                 next.bus_V = f.bus_voltage_V;
                 next.bus_us = f.bus_timestamp_us;
                 next.imu_us = stamp;
@@ -75,7 +79,7 @@ namespace servo
                 portEXIT_CRITICAL(&lock);
             }
         }
-    }
+    } // namespace
 
     bool init()
     {
@@ -99,4 +103,4 @@ namespace servo
     {
         motor::release_iq();
     }
-}
+} // namespace servo

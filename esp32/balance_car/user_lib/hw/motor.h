@@ -78,6 +78,8 @@ namespace motor
         bool initialized = false;
         bool ready = false;
 
+        uint64_t command_us = 0;
+        uint32_t command_sequence = 0;
         target_current target[2] = {};
         current_info current[2] = {};
 
@@ -93,6 +95,7 @@ namespace motor
     bool set_iq(float left_A, float right_A);
     void release_iq();
     void emergency_stop();
+    bool outputs_forced_low();
     bool get_info(foc_info &snapshot);
 }
 

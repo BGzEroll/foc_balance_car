@@ -17,7 +17,6 @@ namespace i2c
 {
     uint32_t retained_pointer = 1;
 
-
     namespace
     {
         constexpr i2c_port_num_t LEFT_PORT = 0;
@@ -52,12 +51,7 @@ namespace i2c
         context left;
         context right;
 
-        void init_bus(
-            context &ctx,
-            i2c_port_num_t port,
-            gpio_num_t sda,
-            gpio_num_t scl,
-            uint32_t frequency)
+        void init_bus(context &ctx, i2c_port_num_t port, gpio_num_t sda, gpio_num_t scl, uint32_t frequency)
         {
 
             ctx.encoder_pointer = false;
@@ -71,25 +65,16 @@ namespace i2c
             bus_config.glitch_ignore_cnt = 7;
             ctx.hw = I2C_LL_GET_HW(port);
 
-            ESP_ERROR_CHECK(
-                i2c_new_master_bus(
-                    &bus_config,
-                    &ctx.bus));
+            ESP_ERROR_CHECK(i2c_new_master_bus(&bus_config, &ctx.bus));
 
             i2c_device_config_t dev_config{};
             dev_config.dev_addr_length = I2C_ADDR_BIT_LEN_7;
             dev_config.device_address = DEFAULT_ADDRESS;
             dev_config.scl_speed_hz = frequency;
 
-            ESP_ERROR_CHECK(
-                i2c_master_bus_add_device(
-                    ctx.bus,
-                    &dev_config,
-                    &ctx.dev));
-
-
+            ESP_ERROR_CHECK(i2c_master_bus_add_device(ctx.bus, &dev_config, &ctx.dev));
         }
-    }
+    } // namespace
 
     /**
      * @brief 初始化传感器 I2C
@@ -98,20 +83,9 @@ namespace i2c
     void init()
     {
 
+        init_bus(left, LEFT_PORT, LEFT_SDA, LEFT_SCL, LEFT_FREQ_HZ);
 
-        init_bus(
-            left,
-            LEFT_PORT,
-            LEFT_SDA,
-            LEFT_SCL,
-            LEFT_FREQ_HZ);
-
-        init_bus(
-            right,
-            RIGHT_PORT,
-            RIGHT_SDA,
-            RIGHT_SCL,
-            RIGHT_FREQ_HZ);
+        init_bus(right, RIGHT_PORT, RIGHT_SDA, RIGHT_SCL, RIGHT_FREQ_HZ);
     }
 
     /**
@@ -124,8 +98,8 @@ namespace i2c
     void rebuild(context &ctx)
     {
         ESP_ERROR_CHECK(i2c_master_bus_reset(ctx.bus));
-        ctx.encoder_pointer=false;
-        ctx.address=DEFAULT_ADDRESS;
+        ctx.encoder_pointer = false;
+        ctx.address = DEFAULT_ADDRESS;
     }
 
     /**
@@ -135,11 +109,7 @@ namespace i2c
      */
     void set_right_address(uint16_t address)
     {
-        ESP_ERROR_CHECK(
-            i2c_master_device_change_address(
-                right.dev,
-                address,
-                -1));
+        ESP_ERROR_CHECK(i2c_master_device_change_address(right.dev, address, -1));
         right.address = address;
     }
 
@@ -155,67 +125,74 @@ namespace i2c
     {
 
         // 最长 7 条命令、14 字节，一次填完硬件命令表及 FIFO。
-        auto *hw=ctx.hw;
-        ctx.pending=true;
-        ctx.rx=data;
-        ctx.length=size;
-        const bool encoder=ctx.address==DEFAULT_ADDRESS;
-        const bool retained=encoder && ctx.encoder_pointer && retained_pointer;
-        if(encoder) ctx.encoder_pointer=*reg==0x0C;
-        i2c_ll_disable_intr_mask(hw,I2C_LL_INTR_MASK);
-        i2c_ll_clear_intr_mask(hw,I2C_LL_INTR_MASK);
+        auto *hw = ctx.hw;
+        ctx.pending = true;
+        ctx.rx = data;
+        ctx.length = size;
+        const bool encoder = ctx.address == DEFAULT_ADDRESS;
+        const bool retained = encoder && ctx.encoder_pointer && retained_pointer;
+        if(encoder)
+            ctx.encoder_pointer = *reg == 0x0C;
+        i2c_ll_disable_intr_mask(hw, I2C_LL_INTR_MASK);
+        i2c_ll_clear_intr_mask(hw, I2C_LL_INTR_MASK);
         i2c_ll_txfifo_rst(hw);
         i2c_ll_rxfifo_rst(hw);
-        int pos=0;
-        auto command=[&](unsigned op,unsigned bytes=0,bool nack=false){
+        int pos = 0;
+        auto command = [&](unsigned op, unsigned bytes = 0, bool nack = false)
+        {
             i2c_ll_hw_cmd_t cmd{};
-            cmd.op_code=op;
-            cmd.byte_num=bytes;
-            cmd.ack_en=op==I2C_LL_CMD_WRITE;
-            cmd.ack_val=nack;
-            i2c_ll_master_write_cmd_reg(hw,cmd,pos++);
+            cmd.op_code = op;
+            cmd.byte_num = bytes;
+            cmd.ack_en = op == I2C_LL_CMD_WRITE;
+            cmd.ack_val = nack;
+            i2c_ll_master_write_cmd_reg(hw, cmd, pos++);
         };
 #ifdef FOC_BENCH
-        if(!size) {
+        if(!size)
+        {
             // 独立的配置事务，只在上一次编码器接收完成后插入。
-            uint8_t config[]={uint8_t(ctx.address<<1),0x1a,*reg};
-            i2c_ll_write_txfifo(hw,config,3);
+            uint8_t config[] = {uint8_t(ctx.address << 1), 0x1a, *reg};
+            i2c_ll_write_txfifo(hw, config, 3);
             command(I2C_LL_CMD_RESTART);
-            command(I2C_LL_CMD_WRITE,3);
+            command(I2C_LL_CMD_WRITE, 3);
             command(I2C_LL_CMD_STOP);
             i2c_ll_update(hw);
-            ctx.submitted_us=sys_time::get_us_tick();
+            ctx.submitted_us = sys_time::get_us_tick();
             i2c_ll_start_trans(hw);
             return;
         }
 #endif
-        const auto addr=uint8_t(ctx.address<<1);
-        const uint8_t tx[]={addr,*reg,uint8_t(addr|1)};
-        if(!retained) {
+        const auto addr = uint8_t(ctx.address << 1);
+        const uint8_t tx[] = {addr, *reg, uint8_t(addr | 1)};
+        if(!retained)
+        {
             command(I2C_LL_CMD_RESTART);
-            command(I2C_LL_CMD_WRITE,2);
+            command(I2C_LL_CMD_WRITE, 2);
         }
-        i2c_ll_write_txfifo(hw,tx+(retained?2:0),retained?1:3);
+        i2c_ll_write_txfifo(hw, tx + (retained ? 2 : 0), retained ? 1 : 3);
         command(I2C_LL_CMD_RESTART);
-        command(I2C_LL_CMD_WRITE,1);
-        command(I2C_LL_CMD_READ,size-1);
-        command(I2C_LL_CMD_READ,1,true);
+        command(I2C_LL_CMD_WRITE, 1);
+        command(I2C_LL_CMD_READ, size - 1);
+        command(I2C_LL_CMD_READ, 1, true);
         command(I2C_LL_CMD_STOP);
         i2c_ll_update(hw);
-        ctx.submitted_us=sys_time::get_us_tick();
+        ctx.submitted_us = sys_time::get_us_tick();
         i2c_ll_start_trans(hw);
     }
 
     bool complete(context &ctx)
     {
-        auto *hw=ctx.hw;
-        unsigned flags=hw->int_raw.val;
-        if(!(flags&I2C_LL_INTR_MST_COMPLETE) ||
-           flags&(I2C_LL_INTR_NACK|I2C_LL_INTR_TIMEOUT|I2C_LL_INTR_ARBITRATION) ||
-           hw->sr.rxfifo_cnt!=ctx.length) return false;
-        ctx.completion_time_us=sys_time::get_us_tick();
-        if(timing::enabled)timing::i2c_core[&ctx==&right]=xPortGetCoreID();
-        if(ctx.length)i2c_ll_read_rxfifo(hw,ctx.rx,ctx.length);
+        auto *hw = ctx.hw;
+        unsigned flags = hw->int_raw.val;
+        if(!(flags & I2C_LL_INTR_MST_COMPLETE) ||
+           flags & (I2C_LL_INTR_NACK | I2C_LL_INTR_TIMEOUT | I2C_LL_INTR_ARBITRATION) ||
+           hw->sr.rxfifo_cnt != ctx.length)
+            return false;
+        ctx.completion_time_us = sys_time::get_us_tick();
+        if(timing::enabled)
+            timing::i2c_core[&ctx == &right] = xPortGetCoreID();
+        if(ctx.length)
+            i2c_ll_read_rxfifo(hw, ctx.rx, ctx.length);
         return true;
     }
 
@@ -230,19 +207,21 @@ namespace i2c
     void write_right_sync(uint8_t reg, uint8_t value)
     {
         uint8_t data[2] = {reg, value};
-        esp_err_t result=ESP_OK;
-        for(unsigned attempt=0;attempt<3;++attempt)
+        esp_err_t result = ESP_OK;
+        for(unsigned attempt = 0; attempt < 3; ++attempt)
         {
-            result=i2c_master_transmit(right.dev,data,sizeof(data),20);
-            if(result==ESP_OK) return;
+            result = i2c_master_transmit(right.dev, data, sizeof(data), 20);
+            if(result == ESP_OK)
+                return;
             // Observed on cold startup: MPU can NACK before it is ready.
-            if(result!=ESP_ERR_INVALID_RESPONSE || attempt==2) break;
-            printf("IMU_CONFIG_RETRY 0x%02x 0x%x\n",reg,unsigned(result));
+            if(result != ESP_ERR_INVALID_RESPONSE || attempt == 2)
+                break;
+            printf("IMU_CONFIG_RETRY 0x%02x 0x%x\n", reg, unsigned(result));
             vTaskDelay(pdMS_TO_TICKS(10));
         }
         ESP_ERROR_CHECK(result);
     }
-}
+} // namespace i2c
 
 namespace as5600
 {
@@ -289,9 +268,7 @@ namespace as5600
         sensor::encoder_data process(state &encoder, uint64_t now_us)
         {
             const uint16_t raw =
-                static_cast<uint16_t>(
-                    ((static_cast<uint16_t>(encoder.raw[0]) & 0x0F) << 8) |
-                    encoder.raw[1]);
+                static_cast<uint16_t>(((static_cast<uint16_t>(encoder.raw[0]) & 0x0F) << 8) | encoder.raw[1]);
 
             if(encoder.first_sample)
             {
@@ -304,11 +281,9 @@ namespace as5600
             }
             else
             {
-                if(timing::enabled && raw!=encoder.last_raw)
-                    ++timing::encoder_changes[&encoder==&right];
-                int32_t delta =
-                    static_cast<int32_t>(raw) -
-                    static_cast<int32_t>(encoder.last_raw);
+                if(timing::enabled && raw != encoder.last_raw)
+                    ++timing::encoder_changes[&encoder == &right];
+                int32_t delta = static_cast<int32_t>(raw) - static_cast<int32_t>(encoder.last_raw);
 
                 if(delta > HALF_RESOLUTION)
                 {
@@ -339,23 +314,18 @@ namespace as5600
             sensor::encoder_data data;
             data.timestamp_us = now_us;
             data.single_turn_rad = static_cast<float>(raw) * COUNT_TO_RAD;
-            data.angle_rad = static_cast<float>(encoder.turns) * TWO_PI +
-                             data.single_turn_rad;
+            data.angle_rad = static_cast<float>(encoder.turns) * TWO_PI + data.single_turn_rad;
             data.speed_rad_s = encoder.observer.speed_rad_s;
             return data;
         }
-    }
+    } // namespace
 
     /**
      * @brief 发起左编码器读取
      */
     void start_left_read()
     {
-        i2c::read(
-            i2c::left,
-            &left.reg,
-            left.raw,
-            sizeof(left.raw));
+        i2c::read(i2c::left, &left.reg, left.raw, sizeof(left.raw));
     }
 
     /**
@@ -363,13 +333,9 @@ namespace as5600
      */
     void start_right_read()
     {
-        i2c::read(
-            i2c::right,
-            &right.reg,
-            right.raw,
-            sizeof(right.raw));
+        i2c::read(i2c::right, &right.reg, right.raw, sizeof(right.raw));
     }
-}
+} // namespace as5600
 
 namespace mpu6050
 {
@@ -411,7 +377,7 @@ namespace mpu6050
         int16_t read_i16(const uint8_t *data)
         {
             return static_cast<int16_t>((static_cast<uint16_t>(data[0]) << 8) |
-                static_cast<uint16_t>(data[1]));
+                                        static_cast<uint16_t>(data[1]));
         }
 
         /**
@@ -444,13 +410,9 @@ namespace mpu6050
             for(uint8_t i = 0; i < 3; i++)
             {
                 const float raw_offset =
-                    static_cast<float>(gyro_offset_sum[i]) /
-                    static_cast<float>(CALIBRATION_SAMPLES);
+                    static_cast<float>(gyro_offset_sum[i]) / static_cast<float>(CALIBRATION_SAMPLES);
 
-                gyro_offset[i] =
-                    raw_offset /
-                    GYRO_LSB_PER_DPS *
-                    DEG2RAD;
+                gyro_offset[i] = raw_offset / GYRO_LSB_PER_DPS * DEG2RAD;
             }
 
             return false;
@@ -475,13 +437,10 @@ namespace mpu6050
              */
             static void multiply(const float a[4], const float b[4], float out[4])
             {
-                const float result[4] =
-                {
-                    a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
-                    a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
-                    a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
-                    a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]
-                };
+                const float result[4] = {a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+                                         a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+                                         a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+                                         a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]};
 
                 for(uint8_t i = 0; i < 4; ++i)
                 {
@@ -497,13 +456,10 @@ namespace mpu6050
              */
             static void rotation(const float vector[3], float out[4])
             {
-                const float norm = sqrtf(
-                    vector[0] * vector[0] +
-                    vector[1] * vector[1] +
-                    vector[2] * vector[2]);
+                const float norm =
+                    sqrtf(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
 
-                const float scale = norm > 1.0e-7f ?
-                    sinf(0.5f * norm) / norm : 0.5f;
+                const float scale = norm > 1.0e-7f ? sinf(0.5f * norm) / norm : 0.5f;
 
                 out[0] = cosf(0.5f * norm);
 
@@ -524,10 +480,9 @@ namespace mpu6050
              */
             static bool invert(const float a[3][3], float out[3][3])
             {
-                const float det =
-                    a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) -
-                    a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) +
-                    a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
+                const float det = a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) -
+                                  a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) +
+                                  a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
 
                 if(!(det > 0.0f))
                 {
@@ -576,18 +531,15 @@ namespace mpu6050
              */
             void euler(float out[3]) const
             {
-                out[0] = atan2f(
-                    2.0f * (q[0] * q[1] + q[2] * q[3]),
-                    1.0f - 2.0f * (q[1] * q[1] + q[2] * q[2]));
+                out[0] =
+                    atan2f(2.0f * (q[0] * q[1] + q[2] * q[3]), 1.0f - 2.0f * (q[1] * q[1] + q[2] * q[2]));
 
-                const float sine = fmaxf(-1.0f, fminf(1.0f,
-                    2.0f * (q[0] * q[2] - q[3] * q[1])));
+                const float sine = fmaxf(-1.0f, fminf(1.0f, 2.0f * (q[0] * q[2] - q[3] * q[1])));
 
                 out[1] = asinf(sine);
 
-                out[2] = atan2f(
-                    2.0f * (q[0] * q[3] + q[1] * q[2]),
-                    1.0f - 2.0f * (q[2] * q[2] + q[3] * q[3]));
+                out[2] =
+                    atan2f(2.0f * (q[0] * q[3] + q[1] * q[2]), 1.0f - 2.0f * (q[2] * q[2] + q[3] * q[3]));
             }
 
             /**
@@ -637,10 +589,7 @@ namespace mpu6050
              */
             bool initialize(const float acc[3])
             {
-                gravity_norm = sqrtf(
-                    acc[0] * acc[0] +
-                    acc[1] * acc[1] +
-                    acc[2] * acc[2]);
+                gravity_norm = sqrtf(acc[0] * acc[0] + acc[1] * acc[1] + acc[2] * acc[2]);
 
                 if(!(gravity_norm > 0.1f) || !isfinite(gravity_norm))
                 {
@@ -680,11 +629,7 @@ namespace mpu6050
              * @return true 修正成功
              * @return false 创新协方差无效
              */
-            bool correct(
-                const float h[3][6],
-                const float residual[3],
-                float variance,
-                float dt)
+            bool correct(const float h[3][6], const float residual[3], float variance, float dt)
             {
                 float ph[6][3] = {};
                 float s[3][3] = {};
@@ -789,10 +734,9 @@ namespace mpu6050
                         correction[i] += gain[i][j] * residual[j];
                     }
                 }
-                const float norm = sqrtf(correction[0] * correction[0] +
-                    correction[1] * correction[1] + correction[2] * correction[2]);
-                const float scale = norm > 0.0f ?
-                    fminf(1.0f, GRAVITY_CORRECTION_RAD_S * dt / norm) : 1.0f;
+                const float norm = sqrtf(correction[0] * correction[0] + correction[1] * correction[1] +
+                                         correction[2] * correction[2]);
+                const float scale = norm > 0.0f ? fminf(1.0f, GRAVITY_CORRECTION_RAD_S * dt / norm) : 1.0f;
                 for(uint8_t i = 0; i < 6; ++i)
                 {
                     for(uint8_t j = 0; j < 3; ++j)
@@ -824,11 +768,9 @@ namespace mpu6050
                 }
 
                 // 修正后的误差坐标重置
-                const float reset[3][3] = {
-                    {0.0f, -0.5f*dx[2], 0.5f*dx[1]},
-                    {0.5f*dx[2], 0.0f, -0.5f*dx[0]},
-                    {-0.5f*dx[1], 0.5f*dx[0], 0.0f}
-                };
+                const float reset[3][3] = {{0.0f, -0.5f * dx[2], 0.5f * dx[1]},
+                                           {0.5f * dx[2], 0.0f, -0.5f * dx[0]},
+                                           {-0.5f * dx[1], 0.5f * dx[0], 0.0f}};
                 attitude_covariance::transform(covariance, reset, 0);
                 return true;
             }
@@ -843,10 +785,7 @@ namespace mpu6050
              * @return true 更新成功
              * @return false 重力数据初始化失败
              */
-            bool update(
-                const float acc[3],
-                const float gyro[3],
-                float dt)
+            bool update(const float acc[3], const float gyro[3], float dt)
             {
                 if(!initialized)
                 {
@@ -867,8 +806,9 @@ namespace mpu6050
 
                 float r[3][3], propagation[3][3];
                 matrix(r);
-                for(unsigned i=0;i<3;++i) for(unsigned j=0;j<3;++j)
-                    propagation[i][j]=-r[i][j]*dt;
+                for(unsigned i = 0; i < 3; ++i)
+                    for(unsigned j = 0; j < 3; ++j)
+                        propagation[i][j] = -r[i][j] * dt;
                 attitude_covariance::transform(covariance, propagation, 3);
 
                 for(uint8_t i = 0; i < 3; ++i)
@@ -878,13 +818,9 @@ namespace mpu6050
                     covariance[i + 3][i + 3] += 5.0e-6f * 5.0e-6f * dt;
                 }
 
-                const float norm = sqrtf(
-                    acc[0] * acc[0] +
-                    acc[1] * acc[1] +
-                    acc[2] * acc[2]);
+                const float norm = sqrtf(acc[0] * acc[0] + acc[1] * acc[1] + acc[2] * acc[2]);
 
-                if(norm > 0.0f &&
-                   fabsf(norm / gravity_norm - 1.0f) < 0.08f)
+                if(norm > 0.0f && fabsf(norm / gravity_norm - 1.0f) < 0.08f)
                 {
                     float g[3];
                     float h[3][6] = {};
@@ -950,13 +886,8 @@ namespace mpu6050
              * @param[in] dt 采样时间间隔，单位 s
              * @param[in] allow_learning 当前是否允许学习新的零偏
              */
-            void update(
-                float yaw,
-                float rate,
-                float wheel_left,
-                float wheel_right,
-                float dt,
-                bool allow_learning)
+            void update(float yaw, float rate, float wheel_left, float wheel_right, float dt,
+                        bool allow_learning)
             {
                 if(!initialized)
                 {
@@ -976,8 +907,8 @@ namespace mpu6050
                 left = wheel_left;
                 right = wheel_right;
 
-                encoder_yaw = base_yaw + WHEEL_FACTOR *
-                    ((wheel_right - base_right) - (wheel_left - base_left));
+                encoder_yaw =
+                    base_yaw + WHEEL_FACTOR * ((wheel_right - base_right) - (wheel_left - base_left));
 
                 seconds += dt;
                 gyro_integral += rate * dt;
@@ -990,10 +921,8 @@ namespace mpu6050
                 {
                     const float mean = gyro_integral / seconds;
 
-                    if(candidate &&
-                       fabsf(encoder_yaw - window_angle) < 0.00004712389f &&
-                       maximum - minimum < 0.000872664626f &&
-                       travel < 0.005f &&
+                    if(candidate && fabsf(encoder_yaw - window_angle) < 0.00004712389f &&
+                       maximum - minimum < 0.000872664626f && travel < 0.005f &&
                        fabsf(mean - bias) < 0.001745329252f)
                     {
                         bias += (1.0f - expf(-seconds / 15.0f)) * (mean - bias);
@@ -1007,7 +936,7 @@ namespace mpu6050
         attitude_filter estimator;
         yaw_observer heading;
         uint64_t previous_attitude_us = 0;
-    }
+    } // namespace
 
     /**
      * @brief 初始化 MPU6050
@@ -1022,10 +951,7 @@ namespace mpu6050
         sys_time::delay_ms(10);
 
         // DLPF_CFG = 2，加速度带宽 94 Hz，陀螺仪带宽 98 Hz
-#ifndef IMU_DLPF
-#define IMU_DLPF 2
-#endif
-        i2c::write_right_sync(REG_CONFIG, IMU_DLPF);
+        i2c::write_right_sync(REG_CONFIG, 2);
 
         // 1000 / (1 + 0) = 1000 Hz
         i2c::write_right_sync(REG_SMPLRT_DIV, 0x00);
@@ -1044,11 +970,7 @@ namespace mpu6050
      */
     void start_read()
     {
-        i2c::read(
-            i2c::right,
-            &reg,
-            raw,
-            sizeof(raw));
+        i2c::read(i2c::right, &reg, raw, sizeof(raw));
     }
 
     /**
@@ -1088,22 +1010,13 @@ namespace mpu6050
 
         data.timestamp_us = now_us;
 
-        data.temperature =
-            static_cast<float>(raw_temperature) /
-            340.0f +
-            36.53f;
+        data.temperature = static_cast<float>(raw_temperature) / 340.0f + 36.53f;
 
         for(uint8_t i = 0; i < 3; i++)
         {
-            data.acc[i] =
-                static_cast<float>(raw_acc[i]) /
-                ACCEL_LSB_PER_G;
+            data.acc[i] = static_cast<float>(raw_acc[i]) / ACCEL_LSB_PER_G;
 
-            data.gyro[i] =
-                static_cast<float>(raw_gyro[i]) /
-                GYRO_LSB_PER_DPS *
-                DEG2RAD -
-                gyro_offset[i];
+            data.gyro[i] = static_cast<float>(raw_gyro[i]) / GYRO_LSB_PER_DPS * DEG2RAD - gyro_offset[i];
         }
 
         return true;
@@ -1116,12 +1029,7 @@ namespace mpu6050
      */
     void reset_attitude()
     {
-        const float bias[3] =
-        {
-            estimator.bias[0],
-            estimator.bias[1],
-            estimator.bias[2]
-        };
+        const float bias[3] = {estimator.bias[0], estimator.bias[1], estimator.bias[2]};
 
         estimator = attitude_filter{};
 
@@ -1147,16 +1055,12 @@ namespace mpu6050
      *
      * @note 仅允许姿态控制任务调用
      */
-    bool update_attitude(
-        sensor::package &snapshot,
-        const float wheel_angle_rad[2],
-        bool grounded,
-        bool allow_yaw_learning)
+    bool update_attitude(sensor::package &snapshot, const float wheel_angle_rad[2], bool grounded,
+                         bool allow_yaw_learning)
     {
         sensor::imu_data &imu = snapshot.imu;
 
-        if(imu.timestamp_us == 0 ||
-           imu.timestamp_us <= previous_attitude_us)
+        if(imu.timestamp_us == 0 || imu.timestamp_us <= previous_attitude_us)
         {
             return false;
         }
@@ -1169,15 +1073,14 @@ namespace mpu6050
             }
         }
 
-        if(grounded &&
-           (!isfinite(wheel_angle_rad[0]) || !isfinite(wheel_angle_rad[1])))
+        if(grounded && (!isfinite(wheel_angle_rad[0]) || !isfinite(wheel_angle_rad[1])))
         {
             return false;
         }
 
-        const float dt = previous_attitude_us ?
-            static_cast<float>(imu.timestamp_us - previous_attitude_us) * 1.0e-6f :
-            0.005f;
+        const float dt = previous_attitude_us
+                             ? static_cast<float>(imu.timestamp_us - previous_attitude_us) * 1.0e-6f
+                             : 0.005f;
 
         if(!(dt > 0.0f) || !isfinite(dt))
         {
@@ -1217,17 +1120,9 @@ namespace mpu6050
             const float yaw = angle[2] + atan2f(-sy * sx, cx);
 
             const float rate =
-                (-sinf(roll) * corrected_gyro[0] +
-                  cosf(roll) * corrected_gyro[2]) /
-                fmaxf(0.2f, cosf(pitch));
+                (-sinf(roll) * corrected_gyro[0] + cosf(roll) * corrected_gyro[2]) / fmaxf(0.2f, cosf(pitch));
 
-            heading.update(
-                yaw,
-                rate,
-                wheel_angle_rad[0],
-                wheel_angle_rad[1],
-                dt,
-                allow_yaw_learning);
+            heading.update(yaw, rate, wheel_angle_rad[0], wheel_angle_rad[1], dt, allow_yaw_learning);
         }
         else
         {
@@ -1257,7 +1152,7 @@ namespace mpu6050
 
         return true;
     }
-}
+} // namespace mpu6050
 
 namespace sensor
 {
@@ -1312,8 +1207,7 @@ namespace sensor
             latest_package.imu = data;
             portEXIT_CRITICAL(&package_lock);
 
-            TaskHandle_t task =
-                __atomic_load_n(&control_task, __ATOMIC_ACQUIRE);
+            TaskHandle_t task = __atomic_load_n(&control_task, __ATOMIC_ACQUIRE);
 
             if(task != nullptr)
             {
@@ -1326,10 +1220,10 @@ namespace sensor
          */
         void handle_left_encoder()
         {
-            timing::record(timing::XFER_L, i2c::left.completion_time_us-i2c::left.submitted_us);
-            timing::record(timing::GAP_L, i2c::left.completion_time_us-as5600::left.last_time_us);
+            timing::record(timing::XFER_L, i2c::left.completion_time_us - i2c::left.submitted_us);
+            timing::record(timing::GAP_L, i2c::left.completion_time_us - as5600::left.last_time_us);
             i2c::left.pending = false;
-            const auto stamp=i2c::left.completion_time_us;
+            const auto stamp = i2c::left.completion_time_us;
             as5600::start_left_read();
             publish_left(as5600::process(as5600::left, stamp));
         }
@@ -1342,16 +1236,16 @@ namespace sensor
             i2c::right.pending = false;
 
             const uint64_t now_us = i2c::right.completion_time_us;
-            timing::record(timing::XFER_R, now_us-i2c::right.submitted_us);
-            timing::record(timing::GAP_R, now_us-as5600::right.last_time_us);
-
+            timing::record(timing::XFER_R, now_us - i2c::right.submitted_us);
+            timing::record(timing::GAP_R, now_us - as5600::right.last_time_us);
 
 #ifdef FOC_BENCH
-            auto requested=__atomic_load_n(&setting,__ATOMIC_ACQUIRE);
-            if(requested) {
-                i2c::right.address=mpu6050::ADDRESS;
-                uint8_t value=requested&255;
-                i2c::read(i2c::right,&value,nullptr,0);
+            auto requested = __atomic_load_n(&setting, __ATOMIC_ACQUIRE);
+            if(requested)
+            {
+                i2c::right.address = mpu6050::ADDRESS;
+                uint8_t value = requested & 255;
+                i2c::read(i2c::right, &value, nullptr, 0);
                 publish_right(as5600::process(as5600::right, now_us));
                 return;
             }
@@ -1362,13 +1256,14 @@ namespace sensor
                 do
                 {
                     next_imu_time_us += imu_period_us;
-                }
-                while(now_us >= next_imu_time_us);
+                } while(now_us >= next_imu_time_us);
 
                 right_reading_imu = true;
-                i2c::right.address=mpu6050::ADDRESS;
+                i2c::right.address = mpu6050::ADDRESS;
                 mpu6050::start_read();
-            } else as5600::start_right_read();
+            }
+            else
+                as5600::start_right_read();
             // FIFO 仅在下一次 complete 中取出，可安全地边传输边解析上一帧。
             publish_right(as5600::process(as5600::right, now_us));
         }
@@ -1382,7 +1277,7 @@ namespace sensor
 
             const uint64_t imu_time = i2c::right.completion_time_us;
             // Buffers are distinct: start the next encoder transfer before conversion/notification.
-            i2c::right.address=as5600::ADDRESS;
+            i2c::right.address = as5600::ADDRESS;
             right_reading_imu = false;
             as5600::start_right_read();
             imu_data data{};
@@ -1404,15 +1299,13 @@ namespace sensor
 
             const uint64_t now_us = sys_time::get_us_tick();
 
-            if(i2c::left.pending &&
-               now_us - i2c::left.submitted_us > I2C_TIMEOUT_US)
+            if(i2c::left.pending && now_us - i2c::left.submitted_us > I2C_TIMEOUT_US)
             {
                 i2c::rebuild(i2c::left);
                 as5600::start_left_read();
             }
 
-            if(i2c::right.pending &&
-               now_us - i2c::right.submitted_us > I2C_TIMEOUT_US)
+            if(i2c::right.pending && now_us - i2c::right.submitted_us > I2C_TIMEOUT_US)
             {
                 i2c::rebuild(i2c::right);
 
@@ -1422,7 +1315,7 @@ namespace sensor
                 as5600::start_right_read();
             }
         }
-    }
+    } // namespace
 
     /**
      * @brief 初始化传感器模块
@@ -1445,29 +1338,28 @@ namespace sensor
 
         i2c::init();
         mpu6050::init();
-        for(unsigned i=0;i<2;++i)
+        for(unsigned i = 0; i < 2; ++i)
         {
-            auto &ctx=i==0 ? i2c::left : i2c::right;
-            uint8_t reg=0x07, config[2]={};
+            auto &ctx = i == 0 ? i2c::left : i2c::right;
+            uint8_t reg = 0x07, config[2] = {};
             // 冷启动时实测首读偶发 NACK，重新发起一次。
-            auto err=i2c_master_transmit_receive(ctx.dev,&reg,1,config,2,20);
-            if(err==ESP_ERR_INVALID_RESPONSE)
-                err=i2c_master_transmit_receive(ctx.dev,&reg,1,config,2,20);
+            auto err = i2c_master_transmit_receive(ctx.dev, &reg, 1, config, 2, 20);
+            if(err == ESP_ERR_INVALID_RESPONSE)
+                err = i2c_master_transmit_receive(ctx.dev, &reg, 1, config, 2, 20);
             ESP_ERROR_CHECK(err);
-            const uint8_t before=config[0];
+            const uint8_t before = config[0];
             // Fixed hardware: normal power, no hysteresis/fast-filter threshold, SF=11.
             // Configure volatile CONF only; never burn OTP.
-            const uint8_t command[3]={0x07,0x03,0x00};
-            ESP_ERROR_CHECK(i2c_master_transmit(ctx.dev,command,sizeof(command),20));
-            ESP_ERROR_CHECK(i2c_master_transmit_receive(ctx.dev,&reg,1,config,2,20));
-            printf("ENCODER_CONFIG %u 0x%02x -> 0x%02x%02x\n",i,before,config[0],config[1]);
-            if(config[0]!=0x03 || config[1]!=0x00) return false;
-            ctx.pending=false;
+            const uint8_t command[3] = {0x07, 0x03, 0x00};
+            ESP_ERROR_CHECK(i2c_master_transmit(ctx.dev, command, sizeof(command), 20));
+            ESP_ERROR_CHECK(i2c_master_transmit_receive(ctx.dev, &reg, 1, config, 2, 20));
+            printf("ENCODER_CONFIG %u 0x%02x -> 0x%02x%02x\n", i, before, config[0], config[1]);
+            if(config[0] != 0x03 || config[1] != 0x00)
+                return false;
+            ctx.pending = false;
         }
 
-
-        next_imu_time_us =
-            sys_time::get_us_tick() + imu_period_us;
+        next_imu_time_us = sys_time::get_us_tick() + imu_period_us;
 
         as5600::start_left_read();
         as5600::start_right_read();
@@ -1487,32 +1379,29 @@ namespace sensor
      */
     void poll(bool allow_recovery)
     {
-        if(!initialized ||
-           owner_task != xTaskGetCurrentTaskHandle())
-        {
-            return;
-        }
 
         if(i2c::complete(i2c::left))
         {
             handle_left_encoder();
             // 两条总线都完成时，对第二条延后一轮轮询，优先检查新电流。
-            if(!allow_recovery)return;
+            if(!allow_recovery)
+                return;
         }
 
         if(i2c::complete(i2c::right))
         {
 #ifdef FOC_BENCH
-            if(!i2c::right.length) {
-                imu_period_us=setting>>8;
-                next_imu_time_us=i2c::right.completion_time_us+imu_period_us;
-                i2c::right.address=as5600::ADDRESS;
+            if(!i2c::right.length)
+            {
+                imu_period_us = setting >> 8;
+                next_imu_time_us = i2c::right.completion_time_us + imu_period_us;
+                i2c::right.address = as5600::ADDRESS;
                 as5600::start_right_read();
-                __atomic_store_n(&setting,0U,__ATOMIC_RELEASE);
+                __atomic_store_n(&setting, 0U, __ATOMIC_RELEASE);
             }
             else
 #endif
-            if(right_reading_imu)
+                if(right_reading_imu)
             {
                 handle_imu();
             }
@@ -1559,14 +1448,9 @@ namespace sensor
      */
     bool wait_for_imu()
     {
-        __atomic_store_n(
-            &control_task,
-            xTaskGetCurrentTaskHandle(),
-            __ATOMIC_RELEASE);
+        __atomic_store_n(&control_task, xTaskGetCurrentTaskHandle(), __ATOMIC_RELEASE);
 
-        return ulTaskNotifyTake(
-            pdTRUE,
-            pdMS_TO_TICKS(10)) != 0;
+        return ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10)) != 0;
     }
 
     /**
@@ -1599,17 +1483,10 @@ namespace sensor
      *
      * @note 转发到 MPU6050，须由姿态控制任务调用
      */
-    bool update_attitude(
-        package &snapshot,
-        const float wheel_angle_rad[2],
-        bool grounded,
-        bool allow_yaw_learning)
+    bool update_attitude(package &snapshot, const float wheel_angle_rad[2], bool grounded,
+                         bool allow_yaw_learning)
     {
-        return mpu6050::update_attitude(
-            snapshot,
-            wheel_angle_rad,
-            grounded,
-            allow_yaw_learning);
+        return mpu6050::update_attitude(snapshot, wheel_angle_rad, grounded, allow_yaw_learning);
     }
 
     /**
@@ -1621,4 +1498,4 @@ namespace sensor
     {
         mpu6050::reset_attitude();
     }
-}
+} // namespace sensor

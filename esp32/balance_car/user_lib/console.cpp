@@ -43,11 +43,13 @@ namespace console
             float origin_m[2] = {};
         };
 
+#ifndef DIRECT_IQ
         float wheel_position(const motor::current_info &motor, float sign)
         {
             return sign * motor.encoder_direction * motor.mechanical_angle_rad * WHEEL_RADIUS_M;
         }
 
+#endif
         void status(const balance::status &b, const motor::foc_info &m)
         {
             printf("STATUS %d %d %u %.3f %.5f %.5f %.5f %u %u %lu %.5f %.5f %.5f %.5f\n", m.ready, b.active,
@@ -59,7 +61,11 @@ namespace console
 
         void stop(trial &run, const char *reason)
         {
+#ifdef DIRECT_IQ
+            servo::stop();
+#else
             balance::stop();
+#endif
             run = {};
             printf("END %s\n", reason);
         }
@@ -81,7 +87,7 @@ namespace console
                 return;
             }
 #ifdef FOC_BENCH
-            if(dynamic_test::receive(line,now,b))return;
+            if(dynamic_test::receive(line,now))return;
 #endif
 #ifdef DIRECT_IQ
             if(!strcmp(line,"STATE"))
@@ -93,7 +99,12 @@ namespace console
                 return;
             }
 #endif
-            if (!strcmp(line, "STATUS"))
+            if(!strcmp(line,"OUTPUT"))
+            {
+                printf("OUTPUT forced_low=%d command_us=%llu sequence=%lu\n",
+                    motor::outputs_forced_low(),m.command_us,(unsigned long)m.command_sequence);
+            }
+            else if (!strcmp(line, "STATUS"))
             {
                 status(b, m);
             }
@@ -107,9 +118,6 @@ namespace console
             }
             else if (!strcmp(line, "STOP"))
             {
-#ifdef DIRECT_IQ
-                servo::stop();
-#endif
                 stop(run,"stopped");
             }
             else if (!strcmp(line, "ABORT"))
@@ -163,6 +171,7 @@ namespace console
 #endif
         }
 
+#ifndef DIRECT_IQ
         void advance(trial &run, int64_t now, const balance::status &b, const motor::foc_info &m)
         {
             if (!run.requested_us)
@@ -258,19 +267,22 @@ namespace console
                 b.controller.yaw_integral, b.command.saturated);
         }
 
+#endif
         void task(void *)
         {
             fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK);
             setvbuf(stdout, nullptr, _IONBF, 0);
             trial run;
-            char line[160]; // Eight full-precision LQI gains plus the command.
+            char line[160];
             unsigned used = 0;
             TickType_t tick = xTaskGetTickCount();
             while (true)
             {
                 balance::status b{};
                 motor::foc_info m{};
+#ifndef DIRECT_IQ
                 balance::get_status(b);
+#endif
                 motor::get_info(m);
                 const auto now = esp_timer_get_time();
                 char byte;
@@ -288,7 +300,9 @@ namespace console
                         line[used++] = byte;
                     }
                 }
+#ifndef DIRECT_IQ
                 advance(run, now, b, m);
+#endif
 #ifdef FOC_BENCH
                 current_probe::report(now);
 #endif
