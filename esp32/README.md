@@ -1,6 +1,6 @@
 # ESP32-S3 实车固件
 
-唯一生产工程为 `balance_car/`。当前为 200 Hz LQI 平衡控制，FOC 每电机 5 kHz、PWM 10 kHz，电流环目标带宽 400 Hz；DOB、支撑板起立、开环对齐回转及 Xbox RB/LB 控制沿用。阶段结论见 [实验索引](../experiments/README.md)。
+固件工程为 `balance_car/`。本分支每轮 PWM 与电流环均为 10 kHz，默认沿用 200 Hz LQI、DOB 和 Xbox。直接 Iq 固件用 `-D DIRECT_IQ=ON`，台架固件用 `-D FOC_BENCH=ON`，两种都不运行 LQI 或目标电流 DOB 补偿。详见[三种构建与实测数据](../experiments/realtime/reproduce.md)。下面的历史哈希和落地实验对应原 main。
 
 运行中的倾角退出阈值为 **86°**，按车身相对竖直方向的总倾角判断（俯仰与横滚共同作用）。超过阈值后退出平衡并发送零电流。该阈值由原先的 45° 放宽，以允许大幅松杆制动；这是保护阈值，不代表 LQI 在 86° 附近已有实测稳定性保证。支撑板起立阶段采用独立的起立判据。
 
@@ -36,9 +36,10 @@ idf.py -C esp32/balance_car \
 | `hw/motor.cpp`、`hw/motor_observer.h` | PWM、采样、FOC 电流控制及 DOB |
 | `hw/sensor.cpp` | 编码器、IMU 和姿态处理 |
 | `hw/gamepad.cpp` | Xbox BLE 报文及 RB/LB 输入 |
-| `console.cpp`、`dynamic_test.h` | 串口命令、实车动态测试和时序采样 |
-| `current_probe.h`、`dob_probe.h` | 电流环与 DOB 试验采样 |
+| `servo.h`、`servo.cpp` | 直接模式的整车快照和车体坐标系电流 |
+| `console.cpp` | 串口状态和控制 |
+| `dynamic_test.h`、`current_probe.h`、`bench.h` | 仅台架版的时序采集、扫频与计算负载 |
 
-串口 `STATUS` 查看设备状态，`PAD` 查看手柄连接和输入，`STOP` 直接关闭电机输出。测试命令及自动采集脚本见各阶段实验目录。主机模型检查入口见 [实验索引](../experiments/README.md#当前结果和复现)。
+串口 `STATUS` 查看设备状态，`PAD` 查看手柄连接和输入，`STOP` 撤销驱动目标。需要强制六路 PWM 为低时使用 `ABORT`，随后 `OUTPUT` 应回读 `forced_low=1`，复位后恢复上电流程。测试命令及自动采集脚本见各阶段实验目录。主机模型检查入口见 [实验索引](../experiments/README.md#当前结果和复现)。
 
 已移除未参与构建、未被调用的旧 `test.cpp/test.h` 定速测试代码；需要查看时可从 `84c6cc0` 或更早提交取回。`user_lib/` 中遗留的本地 Wi-Fi/OTA 凭据不参与当前构建，保留在本机并由 Git 忽略。

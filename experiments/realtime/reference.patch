@@ -8,7 +8,7 @@
 @@ -1301,6 +1302,11 @@
                  }
              }
- 
+
 +            const unsigned elapsed=raw.timestamp_us-__atomic_load_n(&step::start,__ATOMIC_ACQUIRE);
 +            if(step::start && elapsed<25000) {
 +                target_q=(index?1.f:-1.f)*(elapsed<4000?0.f:elapsed<12000?.5f:elapsed<20000?-.5f:0.f);

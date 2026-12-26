@@ -6,6 +6,10 @@ ESP32-S3 实车固件、MATLAB 控制器设计与实测记录，以及 FreeCAD�
 
 当前整车计重402.5g：车身277.1g，两侧旋转组各62.7g。惯性参数来自实测质量与FreeCAD几何分布估算，尚未通过实物惯量辨识。
 
+## 双轮实时电流平台实验分支
+
+本分支采用双组 10 kHz MCPWM、约 50 µs 错相和每轮 10 kHz 电流环。默认上层沿用 LQI 与 Xbox，另可独立构建直接 Iq 接口或台架实验固件。查看[实测、时序和复现记录](experiments/realtime/README.md)及[上层部署预算](experiments/realtime/budget.md)。新底层本轮只做悬空台架验证。下方 main 落地记录对应原固件。
+
 ## 实车手柄控制
 
 `main` 使用 **200 Hz LQI 平衡控制器**：六状态反馈加位置、航向误差积分，直接生成左右轮电流指令。电流环带宽保持 400 Hz，DOB 保留。当前增益、速度参考超前补偿及手柄位置参考经过 MATLAB 与实机筛选，数据、测试范围和复现步骤见 [LQI 实测精调](experiments/lqi-tune-20261206/README.md)；初版设计见 [LQI 控制器验证](experiments/lqi-20261206/README.md)。
