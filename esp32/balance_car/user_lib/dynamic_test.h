@@ -8,17 +8,26 @@ struct Run { int kind=-1; float amplitude=0, frequency=0, position=0, yaw=0, dur
 inline Run run;
 inline unsigned quantile(const timing::Histogram &s, float fraction) {
     unsigned count=0;
-    for(unsigned i=0;i<256;++i) { count+=s.bins[i]; if(count>=fraction*s.n) return i*4; }
-    return 1020;
+    for(unsigned i=0;i<256;++i) { count+=s.bins[i]; if(count>=fraction*s.n) return i; }
+    return 255;
 }
 inline void timing_report() {
     __atomic_store_n(&timing::enabled,0U,__ATOMIC_RELEASE);
     vTaskDelay(pdMS_TO_TICKS(2));
-    const char *names[]={"xfer_l","xfer_r","gap_l","gap_r","age_l","age_r","sample_to_compute_l","sample_to_compute_r","compute_l","compute_r","sample_to_latch_l","sample_to_latch_r","imu_jitter","imu_to_control","attitude","lqi"};
+    const char *names[]={"xfer_l","xfer_r","gap_l","gap_r","age_l","age_r","sample_to_compute_l","sample_to_compute_r","compute_l","compute_r","sample_to_latch_l","sample_to_latch_r","imu_jitter","imu_to_control","attitude","lqi","adc10_l","adc10_r","skew10_l","skew10_r","irq10_l","irq10_r","phase_l","phase_r","post_l","post_r","publish_l","publish_r","write10","margin"};
     for(unsigned i=0;i<timing::COUNT;++i) {
         const auto &s=timing::stats[i];
-        printf("TIMING %s %lu %.2f %u %u %u %lu\n",names[i],(unsigned long)s.n,s.n?float(s.sum)/s.n:0,
-               quantile(s,.50f),quantile(s,.99f),quantile(s,.999f),(unsigned long)s.maximum);
+        unsigned w=timing::width(i);
+        printf("TIMING %s %lu %.3f %u %u %u %u %lu\n",names[i],(unsigned long)s.n,s.n?float(s.sum)/s.n:0,
+               w*quantile(s,.50f),w*quantile(s,.99f),w*quantile(s,.999f),w*quantile(s,.9999f),(unsigned long)s.maximum);
+    }
+}
+inline void counters() {
+    printf("CORE adc=%u i2c=%u/%u\n",timing::adc_core,timing::i2c_core[0],timing::i2c_core[1]);
+    for(const auto &w:timing::wheel) {
+        printf("WHEEL skipped=%u streak=%u latch=%u/%u/%u/%u bad/total",w.skipped,w.longest,w.late[0],w.late[1],w.late[2],w.late[3]);
+        for(int i=0;i<10;i++)printf(" %u/%u",w.bad[i],w.band[i]);
+        puts("");
     }
 }
 inline bool receive(const char *line, int64_t now, const balance::status &b) {
@@ -39,9 +48,10 @@ inline bool receive(const char *line, int64_t now, const balance::status &b) {
     if(!strcmp(line,"TIMING START")) {
         __atomic_store_n(&timing::enabled,0U,__ATOMIC_RELEASE); vTaskDelay(pdMS_TO_TICKS(2));
         for(auto &s:timing::stats) s={};
+        for(auto &w:timing::wheel) w={};
         __atomic_store_n(&timing::enabled,1U,__ATOMIC_RELEASE); puts("TIMING STARTED"); return true;
     }
-    if(!strcmp(line,"TIMING END")) {timing_report(); return true;}
+    if(!strcmp(line,"TIMING END")) {timing_report(); counters(); return true;}
     if(!strncmp(line,"LQI ",4)) {
         balance::gains g;
         const int count=sscanf(line+4,"%f %f %f %f %f %f %f %f %f %f %f",&g.common[0],&g.common[1],&g.common[2],&g.common[3],&g.common[4],&g.differential[0],&g.differential[1],&g.differential[2],&g.speed_reference_tau_s,&g.speed_reference_lead_s,&g.reference_accel_limit_m_s2);

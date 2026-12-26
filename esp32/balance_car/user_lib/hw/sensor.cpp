@@ -67,6 +67,7 @@ namespace i2c
         {
             auto *ctx = static_cast<context *>(arg);
 
+            timing::i2c_core[ctx==&right]=xPortGetCoreID();
             ctx->completion_time_us = sys_time::get_us_tick();
 
             BaseType_t task_woken = pdFALSE;

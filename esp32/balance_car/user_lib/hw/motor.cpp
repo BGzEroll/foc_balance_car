@@ -24,6 +24,7 @@
 #include "soc/mcpwm_struct.h"
 #include "soc/sens_reg.h"
 
+#include <cstdio>
 namespace adc
 {
     namespace
@@ -155,6 +156,7 @@ namespace adc
      *
      * @return true 在范围内
      */
+#include "adc_scan.inc"
     bool IRAM_ATTR valid_bus(uint16_t raw)
     {
         return raw >= bus_low && raw <= bus_high;
@@ -281,7 +283,7 @@ namespace pwm
         uint32_t last_valid_sample_us[2] = {};
         uint32_t bus_raw = 0;
         uint32_t bus_us = 0;
-        uint32_t sample_index = 0;
+        uint32_t sample_index = 0, planned = 0;
 
         uint32_t fault = 0;
         uint32_t fault_motor = 0xFF;
@@ -588,6 +590,7 @@ namespace pwm
     void set_command(uint32_t index, const command &value)
     {
         publish(commands[index], value);
+        timing::record(timing::PUBLISH_L+index,now32()-value.sample_us);
     }
 
     /**
@@ -607,6 +610,7 @@ namespace pwm
 
         // 名义窗口不足时取折中触发，实际转换窗口仍逐次判定。
         const int32_t trigger = lower <= upper ? lower : (lower + upper) / 2;
+        planned=trigger;
         mcpwm_ll_timer_set_sync_phase_direction(&MCPWM0, SAMPLE_TIMER_INDEX, MCPWM_TIMER_DIRECTION_UP);
         mcpwm_ll_timer_set_sync_phase_value(&MCPWM0, SAMPLE_TIMER_INDEX, PEAK - trigger);
     }
@@ -625,7 +629,11 @@ namespace pwm
         ++cycle;
         for(unsigned i=0; i<2; ++i) {
             if(queued_sample[i] && queued_sample[i]!=latched_sample[i])
-                timing::record(timing::LATCH_L+i, now-queued_sample[i]);
+                {
+                    const auto delay=now-queued_sample[i]-(phase()+40)/80;
+                    timing::record(timing::LATCH_L+i,delay);
+                    if(timing::enabled) ++timing::wheel[i].late[delay<300?delay/100:3];
+                }
             latched_sample[i]=queued_sample[i];
         }
 
@@ -814,7 +822,8 @@ namespace pwm
         for(unsigned i=0;i<2;++i) queued_sample[i]=value[i].sample_us;
 
         schedule_sample();
-
+        timing::record(timing::WRITE,(end-begin+4)/8);
+        timing::record(timing::MARGIN,(PERIOD-end)/80);
         return false;
     }
 
@@ -884,6 +893,20 @@ namespace pwm
                              out.timestamp_us, __ATOMIC_RELEASE);
         }
 
+        if(timing::enabled && output_enabled) {
+            timing::adc_core=xPortGetCoreID();
+            timing::record(timing::ADC_L+index,(out.b_end-out.a_start+4)/8);
+            timing::record(timing::SKEW_L+index,(out.a_end-out.a_start+4)/8);
+            timing::record(timing::IRQ_L+index,(out.a_start-planned+4)/8);
+            timing::record(timing::PHASE_L+index,out.a_start/80);
+            auto &w=timing::wheel[index];
+            unsigned duty=out.duty_a>out.duty_b?out.duty_a:out.duty_b;
+            ++w.band[duty/400];
+            if(out.flags!=63) {
+                ++w.bad[duty/400];
+                if(++w.streak>w.longest)w.longest=w.streak;
+            } else w.streak=0;
+        }
         publish(samples[index], out);
         return false;
     }
@@ -1844,6 +1867,7 @@ namespace motor
                         continue;
                     }
 
+                    if(timing::enabled && running)timing::wheel[index].skipped+=sample.sequence-calibration.seen_sequence[index]-1;
                     calibration.seen_sequence[index] = sample.sequence;
 
                     if(!(sample.flags & 1U) || !pwm::is_running())
@@ -1873,7 +1897,9 @@ namespace motor
                     }
 
                     const uint32_t compute_start = esp_timer_get_time();
-                    timing::record(timing::AGE_L+index, now64-encoder.timestamp_us);
+                    timing::record(timing::AGE_L+index, compute_start-encoder.timestamp_us);
+                    const int wait=compute_start-sample.timestamp_us-(sample.b_end-sample.a_start)/80;
+                    timing::record(timing::POST_L+index,wait>0?wait:0);
                     timing::record(timing::WAIT_L+index, compute_start-sample.timestamp_us);
                     process_sample(index, sample, encoder);
                     timing::record(timing::EXEC_L+index, uint32_t(esp_timer_get_time())-compute_start);
@@ -1924,6 +1950,7 @@ namespace motor
         ESP_ERROR_CHECK(gpio_set_level(GPIO_NUM_7, 1));
         vTaskDelay(pdMS_TO_TICKS(10));
         adc::init();
+        adc::scan();
         foc::init();
 
         if(xTaskCreatePinnedToCore(task, "motor_control", 8192,

@@ -3,12 +3,15 @@
 #include "hw/gamepad.h"
 
 #include <cmath>
+#include <initializer_list>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
 #include <unistd.h>
 
 #include "esp_timer.h"
+#include "esp_intr_alloc.h"
+#include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -61,6 +64,16 @@ namespace console
         void receive(const char *line, trial &run, int64_t now,
                      const balance::status &b, const motor::foc_info &m)
         {
+            if(!strcmp(line,"RES")) {
+                constexpr auto caps=MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
+                printf("HEAP %u %u %u\n",heap_caps_get_free_size(caps),heap_caps_get_minimum_free_size(caps),heap_caps_get_largest_free_block(caps));
+                for(auto name:{"motor_control","balance_control","gamepad","nimble_host","balance_console"}) {
+                    auto h=xTaskGetHandle(name);
+                    if(h)printf("STACK %s %u\n",name,unsigned(uxTaskGetStackHighWaterMark(h)));
+                }
+                esp_intr_dump(stdout);
+                return;
+            }
             if(!strncmp(line, "DOB ", 4))
             {
                 unsigned index, mode; float amp;
