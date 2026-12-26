@@ -1,7 +1,7 @@
 #include "sensor.h"
 #include "timing.h"
 #include "motor_observer.h"
-#include "dob_probe.h"
+
 #include "attitude_covariance.h"
 
 #include "sys_time.h"
@@ -16,8 +16,7 @@
 namespace i2c
 {
     uint32_t retained_pointer = 1;
-    constexpr uint32_t LEFT_DONE = (1U << 0);
-    constexpr uint32_t RIGHT_DONE = (1U << 1);
+
 
     namespace
     {
@@ -40,8 +39,7 @@ namespace i2c
             i2c_master_bus_handle_t bus = nullptr;
             i2c_master_dev_handle_t dev = nullptr;
 
-            uint32_t notify_bit = 0;
-            volatile uint64_t completion_time_us = 0;
+            uint64_t completion_time_us = 0;
             uint64_t submitted_us = 0;
             bool pending = false;
             i2c_dev_t *hw;
@@ -59,10 +57,9 @@ namespace i2c
             i2c_port_num_t port,
             gpio_num_t sda,
             gpio_num_t scl,
-            uint32_t frequency,
-            uint32_t notify_bit)
+            uint32_t frequency)
         {
-            ctx.notify_bit = notify_bit;
+
             ctx.encoder_pointer = false;
             ctx.address = DEFAULT_ADDRESS;
 
@@ -97,9 +94,8 @@ namespace i2c
     /**
      * @brief 初始化传感器 I2C
      *
-     * @param[in] sensor_task Sensor 任务句柄
      */
-    void init(TaskHandle_t sensor_task)
+    void init()
     {
 
 
@@ -108,16 +104,14 @@ namespace i2c
             LEFT_PORT,
             LEFT_SDA,
             LEFT_SCL,
-            LEFT_FREQ_HZ,
-            LEFT_DONE);
+            LEFT_FREQ_HZ);
 
         init_bus(
             right,
             RIGHT_PORT,
             RIGHT_SDA,
             RIGHT_SCL,
-            RIGHT_FREQ_HZ,
-            RIGHT_DONE);
+            RIGHT_FREQ_HZ);
     }
 
     /**
@@ -131,6 +125,7 @@ namespace i2c
     {
         ESP_ERROR_CHECK(i2c_master_bus_reset(ctx.bus));
         ctx.encoder_pointer=false;
+        ctx.address=DEFAULT_ADDRESS;
     }
 
     /**
@@ -219,7 +214,7 @@ namespace i2c
            flags&(I2C_LL_INTR_NACK|I2C_LL_INTR_TIMEOUT|I2C_LL_INTR_ARBITRATION) ||
            hw->sr.rxfifo_cnt!=ctx.length) return false;
         ctx.completion_time_us=sys_time::get_us_tick();
-        timing::i2c_core[&ctx==&right]=xPortGetCoreID();
+        if(timing::enabled)timing::i2c_core[&ctx==&right]=xPortGetCoreID();
         if(ctx.length)i2c_ll_read_rxfifo(hw,ctx.rx,ctx.length);
         return true;
     }
@@ -309,6 +304,8 @@ namespace as5600
             }
             else
             {
+                if(timing::enabled && raw!=encoder.last_raw)
+                    ++timing::encoder_changes[&encoder==&right];
                 int32_t delta =
                     static_cast<int32_t>(raw) -
                     static_cast<int32_t>(encoder.last_raw);
@@ -345,10 +342,6 @@ namespace as5600
             data.angle_rad = static_cast<float>(encoder.turns) * TWO_PI +
                              data.single_turn_rad;
             data.speed_rad_s = encoder.observer.speed_rad_s;
-            dob_probe::capture(&encoder == &left ? 0U : 1U, now_us, data.angle_rad,
-                encoder.acceleration_rad_s2 / ACCELERATION_PER_AMP, data.speed_rad_s,
-                encoder.observer.disturbance_rad_s2 / ACCELERATION_PER_AMP);
-
             return data;
         }
     }
@@ -1450,7 +1443,7 @@ namespace sensor
 
         owner_task = current_task;
 
-        i2c::init(owner_task);
+        i2c::init();
         mpu6050::init();
         for(unsigned i=0;i<2;++i)
         {
@@ -1487,13 +1480,12 @@ namespace sensor
     /**
      * @brief 处理传感器事件并推进异步采样
      *
-     * @param[in] notifications 调用方收到的任务通知位
      * @param[in] allow_recovery 是否允许恢复 I2C 总线
      *
      * @note 不等待任务通知，不创建任务
      *       总线恢复只在 allow_recovery 为 true 时执行
      */
-    void poll(uint32_t notifications, bool allow_recovery)
+    void poll(bool allow_recovery)
     {
         if(!initialized ||
            owner_task != xTaskGetCurrentTaskHandle())

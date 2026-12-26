@@ -17,18 +17,33 @@ struct Signal {
 inline Signal sig[2]{};
 inline float gyro=0, acc=0, angle=0, max_pitch=0;
 inline unsigned imu_samples=0, begins, duration;
-inline unsigned isr_cycles=0,loops=0, foc_cycles=0, poll_cycles=0;
+inline uint64_t isr_cycles=0, foc_cycles=0, poll_cycles=0;
+inline unsigned loops=0, shifts=0, deadline=0;
+inline unsigned encoder_changes[2],sample_gap[2],max_gap[2];
+inline unsigned min_margin=8000;
+inline float pitch_sum=0,gyro_sum=0,acc_sum=0;
 struct Point {unsigned us;float target,id,iq,speed;};
 inline Point points[2][300];
 inline unsigned captured[2],step;
 
+#ifdef FOC_BENCH
 inline unsigned prediction=1;
+#else
+constexpr unsigned prediction=1;
+#endif
 inline unsigned adc_core=99,i2c_core[2]={99,99};
 inline unsigned width(unsigned m) {return m>=ADC_L || (m>=WAIT_L && m<=EXEC_R) ? 1:4;}
-struct Histogram { uint32_t n=0, sum=0, maximum=0, bins[256]={}; };
+struct Histogram { uint64_t sum=0; uint32_t n=0, maximum=0, bins[256]={}; };
 inline Histogram stats[COUNT];
+#ifdef FOC_BENCH
 inline uint32_t enabled=0;
+#else
+constexpr uint32_t enabled=0;
+#endif
 inline void __attribute__((always_inline)) record(unsigned metric, uint32_t us) {
+#ifndef FOC_BENCH
+    return;
+#endif
     if (!__atomic_load_n(&enabled, __ATOMIC_RELAXED)) return;
     auto &s=stats[metric]; ++s.n; s.sum+=us;
     if (us>s.maximum) s.maximum=us;

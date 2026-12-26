@@ -26,7 +26,9 @@ inline void timing_report() {
 }
 inline void counters() {
     using namespace timing;
-    printf("RT %u %u %u %u %u\n",duration,isr_cycles,loops,foc_cycles,poll_cycles);
+    printf("RT %u %llu %u %llu %llu\n",duration,isr_cycles,loops,foc_cycles,poll_cycles);
+    printf("TRACE %u %u %u %u %u %u %.7g %.7g %.7g\n",deadline,min_margin,encoder_changes[0],encoder_changes[1],
+        max_gap[0],max_gap[1],gyro_sum,acc_sum,pitch_sum);
     printf("SENSE %u %.7g %.7g %.7g %.7g\n",imu_samples,gyro,acc,angle,max_pitch);
     for(auto &s:sig)printf("SIG %u %.7g %.7g %.7g %.7g %.7g %.7g %u %u %u %u\n",
         s.n,s.id2,s.err2,s.iq2,s.iq_sum,s.peak,s.velocity,s.changed,s.shift,s.min_duty,s.max_duty);
@@ -67,6 +69,10 @@ inline bool receive(const char *line, int64_t now, const balance::status &b) {
         for(auto &v:timing::sig)v={};
         timing::imu_samples=timing::loops=timing::isr_cycles=timing::foc_cycles=timing::poll_cycles=0;
         timing::gyro=timing::acc=timing::angle=timing::max_pitch=0;
+        timing::deadline=0;
+        timing::min_margin=8000;
+        for(int i=0;i<2;++i) timing::encoder_changes[i]=timing::max_gap[i]=timing::sample_gap[i]=0;
+        timing::pitch_sum=timing::gyro_sum=timing::acc_sum=0;
         timing::begins=esp_timer_get_time();
         __atomic_store_n(&timing::enabled,1U,__ATOMIC_RELEASE); puts("TIMING STARTED"); return true;
     }

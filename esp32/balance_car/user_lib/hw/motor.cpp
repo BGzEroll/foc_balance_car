@@ -2,9 +2,11 @@
 #include <type_traits>
 #include "esp_private/esp_clk.h"
 #include "soc/rtc_cntl_reg.h"
-#include "dob_probe.h"
+
 #include "timing.h"
+#ifdef FOC_BENCH
 #include "current_probe.h"
+#endif
 
 #include "sensor.h"
 #include <math.h>
@@ -96,6 +98,8 @@ namespace adc
             int raw;
             ESP_ERROR_CHECK(adc_oneshot_read(handle,ch,&raw));
         }
+        // S3 RTC ADC1 连续供电。三个放大器等待字段从 10 改为 1。
+        // SAR 分频字段 0 配合 sample cycle 2，母线跳变后的首读见台架扫描。
         adc_ll_set_sar_clk_div(ADC_UNIT_1,0);
         SENS.sar_amp_ctrl1.val=0x10001;
         SENS.sar_amp_ctrl2.sar_amp_wait3=1;
@@ -222,7 +226,8 @@ namespace pwm
     constexpr uint32_t PEAK = PERIOD / 2;
     constexpr uint32_t SAMPLE_TIMER_INDEX = 1;
     constexpr int32_t SAMPLE_GUARD_TICKS = 160;
-    constexpr int32_t CONVERSION_TICKS = 440;
+    // 按实测每相约 3.5 us 安排时隙，实际开始及结束仍逐相验窗。
+    constexpr int32_t CONVERSION_TICKS = 280;
     constexpr int32_t SAMPLE_LATENCY_TICKS = 160;
     constexpr uint32_t SAMPLE_TIMEOUT_US = 1000;
     // 样本间隔上限之外，给 FOC 运算和下一次影子寄存器提交各留一个 PWM 周期。
@@ -239,7 +244,6 @@ namespace pwm
         uint32_t raw_bus = 0;
         uint32_t duty_a = NEUTRAL;
         uint32_t duty_b = NEUTRAL;
-        uint32_t duty_c = NEUTRAL;
         uint32_t a_start = 0;
         uint32_t a_end = 0;
         uint32_t b_start = 0;
@@ -249,7 +253,6 @@ namespace pwm
 
     struct command
     {
-        uint32_t generation = 0;
         uint32_t sample_us = 0;
         uint32_t duty_a = NEUTRAL;
         uint32_t duty_b = NEUTRAL;
@@ -273,16 +276,20 @@ namespace pwm
         inline mcpwm_dev_t *unit(unsigned i) { return i ? &MCPWM1 : &MCPWM0; }
         constexpr uint32_t ZERO=MCPWM_LL_EVENT_TIMER_EMPTY(0);
         constexpr uint32_t SAMPLE=MCPWM_LL_EVENT_TIMER_FULL(SAMPLE_TIMER_INDEX);
-        }
+    }
+#ifdef FOC_BENCH
     unsigned decimation=1;
     unsigned mode=3;
+#else
+    constexpr unsigned decimation=1;
+    constexpr unsigned mode=3;
+#endif
     namespace {
 
         uint32_t wanted = 0;
         uint32_t enabled = 0;
         uint32_t pending = 0;
         uint32_t mask = 0;
-        uint32_t generation = 0;
 
         uint32_t heartbeat_us = 0;
         uint32_t last_valid_sample_us[2] = {};
@@ -441,16 +448,6 @@ namespace pwm
     }
 
     /**
-     * @brief 获取当前输出代号，用于丢弃前一轮电机命令
-     *
-     * @return 当前运行代号
-     */
-    uint32_t get_generation()
-    {
-        return __atomic_load_n(&generation, __ATOMIC_ACQUIRE);
-    }
-
-    /**
      * @brief 更新控制任务心跳
      *
      * @param[in] timestamp_us 当前 32 位微秒计数
@@ -479,7 +476,7 @@ namespace pwm
 
         const uint32_t now = now32();
         __atomic_store_n(&mask, new_mask, __ATOMIC_RELEASE);
-        __atomic_add_fetch(&generation, 1U, __ATOMIC_ACQ_REL);
+
 
         for(uint32_t i = 0; i < 2; ++i)
         {
@@ -520,7 +517,7 @@ namespace pwm
         return true;
     }
 
-    // 两相受同一中心对齐低侧窗口约束，窄相放在第一位可更早完成第二相。
+    // 优先采集低侧窗口较窄的相，给第二相留出足够的下降沿余量。
     inline bool reverse(const command &cmd) { return (mode&2) && cmd.duty_b>cmd.duty_a; }
 
     void IRAM_ATTR write_shadow(unsigned i, const command &value)
@@ -535,6 +532,7 @@ namespace pwm
         int upper_b=PERIOD-b-SAMPLE_GUARD_TICKS-2*CONVERSION_TICKS;
         int upper=(upper_a<upper_b?upper_a:upper_b)-SAMPLE_LATENCY_TICKS;
         int trigger=lower<=upper?lower:(lower+upper)/2;
+        // 限制提前量，避免左右两组的 ADC 时隙相撞，2080 tick = 26 us。
         if(trigger<2080 && upper>=2080)trigger=2080;
         mcpwm_ll_operator_set_compare_value(hw,0,0,value.duty_a);
         mcpwm_ll_operator_set_compare_value(hw,0,1,value.duty_b);
@@ -548,11 +546,17 @@ namespace pwm
     void set_command(uint32_t index, const command &value)
     {
         // 离 TEZ 不足 5 us 时，等待锁存后再整组写入，不丢掉迟到命令。
-        while(phase(index)>=7600) {}
-        const auto level=portSET_INTERRUPT_MASK_FROM_ISR();
-        const auto begin=phase(index);
-        if(begin<7600 && !(mcpwm_ll_intr_get_status(unit(index))&ZERO))
+        for(;;)
         {
+            const auto level=portSET_INTERRUPT_MASK_FROM_ISR();
+            const auto begin=phase(index);
+            if(begin>=7600 || (mcpwm_ll_intr_get_status(unit(index))&ZERO))
+            {
+                portCLEAR_INTERRUPT_MASK_FROM_ISR(level);
+                if(timing::enabled)++timing::deadline;
+                while(phase(index)>=7600) {}
+                continue;
+            }
             write_shadow(index,value);
             const auto end=phase(index);
             portCLEAR_INTERRUPT_MASK_FROM_ISR(level);
@@ -560,7 +564,9 @@ namespace pwm
             timing::record(timing::WRITE,(end-begin+4)/8);
             timing::record(timing::MARGIN,(PERIOD-end)/80);
             timing::record(timing::PUBLISH_L+index,now32()-value.sample_us);
-        } else portCLEAR_INTERRUPT_MASK_FROM_ISR(level);
+            if(timing::enabled && PERIOD-end<timing::min_margin)timing::min_margin=PERIOD-end;
+            return;
+        }
     }
 
     void IRAM_ATTR on_empty(unsigned index)
@@ -667,7 +673,7 @@ namespace pwm
         out.cycle=d.cycle;
         out.duty_a=d.applied.duty_a;
         out.duty_b=d.applied.duty_b;
-        out.duty_c=d.applied.duty_c;
+
         const bool swap=reverse(d.applied);
         const bool output_enabled=enabled==3 && (mask&(1U<<index));
         out.a_start = phase(index);
@@ -735,7 +741,7 @@ namespace pwm
 
     void IRAM_ATTR interrupt(void *arg)
     {
-        unsigned start=esp_cpu_get_cycle_count();
+        unsigned start=timing::enabled?esp_cpu_get_cycle_count():0;
         unsigned i=uintptr_t(arg);
         auto *hw=unit(i);
         const auto status=mcpwm_ll_intr_get_status(hw);
@@ -746,7 +752,7 @@ namespace pwm
     }
 
     /**
-     * @brief 配置六路 MCPWM、主定时器、提交定时器及采样定时器
+     * @brief 每轮独占一组 MCPWM，主定时器同步该组的采样定时器
      *
      * @note 初始化后六路输出仍被强制为低电平
      */
@@ -838,7 +844,8 @@ namespace pwm
             ESP_ERROR_CHECK(mcpwm_timer_start_stop(d.sample_timer,MCPWM_TIMER_START_NO_STOP));
             ESP_ERROR_CHECK(mcpwm_timer_start_stop(d.timer,MCPWM_TIMER_START_NO_STOP));
         }
-        // 两组共享 PLL 时基，仅在强制低电平期间按主计数器重装右轮。
+        // 两组共享 PLL，仅在强制低电平期间按左轮计数器重装右轮。
+        // 62 tick 补偿从读左计数到右组软件同步的实测时差，编译选项变化后需复测。
         auto level=portSET_INTERRUPT_MASK_FROM_ISR();
         unsigned pos=(phase(0)+4000+62)%PERIOD;
         mcpwm_ll_timer_set_sync_phase_direction(&MCPWM1,0,pos<PEAK?MCPWM_TIMER_DIRECTION_UP:MCPWM_TIMER_DIRECTION_DOWN);
@@ -865,7 +872,7 @@ namespace foc
             float ki;
         };
 
-        // 左右电机分别按带轮实测整定，目标闭环带宽 400 Hz。
+        // 双组 10 kHz 下以原 400 Hz 整定为基准，实测选择 1.4 倍增益。
         constexpr pi_gains D_GAINS[2] = {{0.037023f, 146.37f}, {0.038313f, 151.5105f}};
         constexpr pi_gains Q_GAINS[2] = {{0.036975f, 146.20f}, {0.03735f, 148.57f}};
         // 一阶离散低通在每路 5 kHz 更新时的 -3 dB 频率为 1.8 kHz。
@@ -985,6 +992,7 @@ namespace foc
                 const int high_ab=out.duty_a>out.duty_b?out.duty_a:out.duty_b;
                 const int low_ab=out.duty_a<out.duty_b?out.duty_a:out.duty_b;
                 const int room=(low_ab<int(out.duty_c)?low_ab:int(out.duty_c))-320;
+                // 58% 以上将三相整体平移，直到 8% 下界，不改变线电压。
                 const int need=high_ab-2320;
                 if(need>0) {
                     const auto shift=need<room?need:room;
@@ -998,10 +1006,12 @@ namespace foc
 #ifdef FOC_CHARACTERIZE
 #include "bench_math.inc"
 #endif
+#ifdef FOC_BENCH
     void probe_wave(float turns, float &sn, float &cs)
     {
         sincos((turns-int(turns))*TWO_PI,sn,cs);
     }
+#endif
 
     /**
      * @brief 初始化内部 RAM 中的正弦查找表
@@ -1185,8 +1195,9 @@ namespace foc
             const pi_gains d = {D_GAINS[index].kp*current_probe::d_scale[index], D_GAINS[index].ki*current_probe::d_scale[index]};
             const pi_gains q = {Q_GAINS[index].kp*current_probe::q_scale[index], Q_GAINS[index].ki*current_probe::q_scale[index]};
 #else
-            const auto d = D_GAINS[index];
-            const auto q = Q_GAINS[index];
+            constexpr float gain=1.4f;
+            const pi_gains d{D_GAINS[index].kp*gain,D_GAINS[index].ki*gain};
+            const pi_gains q{Q_GAINS[index].kp*gain,Q_GAINS[index].ki*gain};
 #endif
             const float error_d = target_d - id;
             const float error_q = target_q - iq;
@@ -1628,7 +1639,9 @@ namespace motor
             if(timing::step && dt<25000)
                 target.iq_A=(index?1.f:-1.f)*(dt<4000?0.f:dt<12000?.5f:dt<20000?-.5f:0.f);
 #endif
+#ifdef FOC_BENCH
             auto math_start=esp_cpu_get_cycle_count();
+#endif
             if(!foc::update(
                 index, sample, encoder, target,
                 aligning, theta, voltage, current, output))
@@ -1638,9 +1651,15 @@ namespace motor
                 return;
             }
 
+#ifdef FOC_BENCH
             timing::record(timing::MATH,(esp_cpu_get_cycle_count()-math_start)/24);
+#endif
             pwm::set_command(index, output);
+#ifdef FOC_BENCH
             if(timing::enabled && !aligning) {
+                unsigned prev=timing::sample_gap[index];
+                if(prev && sample.timestamp_us-prev>timing::max_gap[index])timing::max_gap[index]=sample.timestamp_us-prev;
+                timing::sample_gap[index]=sample.timestamp_us;
                 auto &v=timing::sig[index];
                 ++v.n;
                 v.id2+=current.id_A*current.id_A;
@@ -1662,6 +1681,7 @@ namespace motor
                 if(output.duty_a==320 || output.duty_b==320 || output.duty_c==320 ||
                    (pwm::mode&1 && (output.duty_a==2320||output.duty_b==2320)))++v.shift;
             }
+#endif
             if(!aligning)
             {
                 sensor::set_motor_current(index, current.encoder_direction * current.iq_A);
@@ -1712,7 +1732,6 @@ namespace motor
 
             while(true)
             {
-                uint32_t notifications = 0;
 
                 const bool running = calibration.state == stage::RUN;
                 sensor::encoder_data encoders[2];
@@ -1722,7 +1741,7 @@ namespace motor
                 }
                 else
                 {
-                    sensor::poll(notifications, !pwm::is_requested());
+                    sensor::poll(!pwm::is_requested());
                     sensor::package sensors{};
                     sensor::get_package(sensors);
                     encoders[0] = sensors.left_encoder;
@@ -1805,15 +1824,19 @@ namespace motor
                         break;
                     }
 
+#ifdef FOC_BENCH
                     const uint32_t compute_start = esp_timer_get_time();
                     timing::record(timing::AGE_L+index, compute_start-encoder.timestamp_us);
                     const int wait=compute_start-sample.timestamp_us-(sample.b_end-sample.a_start)/80;
                     timing::record(timing::POST_L+index,wait>0?wait:0);
                     timing::record(timing::WAIT_L+index, compute_start-sample.timestamp_us);
                     auto start=esp_cpu_get_cycle_count();
+#endif
                     process_sample(index, sample, encoder);
+#ifdef FOC_BENCH
                     if(timing::enabled)timing::foc_cycles+=esp_cpu_get_cycle_count()-start;
                     timing::record(timing::EXEC_L+index, uint32_t(esp_timer_get_time())-compute_start);
+#endif
                 }
 
                 if(running)
@@ -1823,8 +1846,8 @@ namespace motor
                         sensor::set_motor_current(0, 0.0f);
                         sensor::set_motor_current(1, 0.0f);
                     }
-                    auto start=esp_cpu_get_cycle_count();
-                    sensor::poll(notifications, !pwm::is_requested());
+                    auto start=timing::enabled?esp_cpu_get_cycle_count():0;
+                    sensor::poll(!pwm::is_requested());
                     if(timing::enabled) {
                         ++timing::loops;
                         timing::poll_cycles+=esp_cpu_get_cycle_count()-start;
@@ -1860,7 +1883,7 @@ namespace motor
             return true;
         }
 
-        if(xTaskCreatePinnedToCore(task, "motor_control", 8192,
+        if(xTaskCreatePinnedToCore(task, "motor_control", 5120,
                                    nullptr, 5, nullptr, 1) != pdPASS)
         {
             gpio_set_level(GPIO_NUM_7, 0);

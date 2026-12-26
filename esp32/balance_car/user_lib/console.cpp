@@ -17,9 +17,9 @@
 
 #ifdef FOC_BENCH
 #include "bench.h"
-#endif
 #include "dynamic_test.h"
-#include "dob_probe.h"
+#endif
+#include "servo.h"
 
 namespace console
 {
@@ -80,18 +80,19 @@ namespace console
                 esp_intr_dump(stdout);
                 return;
             }
-            if(!strncmp(line, "DOB ", 4))
+#ifdef FOC_BENCH
+            if(dynamic_test::receive(line,now,b))return;
+#endif
+#ifdef DIRECT_IQ
+            if(!strcmp(line,"STATE"))
             {
-                unsigned index, mode; float amp;
-                if(sscanf(line+4, "%u %u %f", &index, &mode, &amp)==3 && index<2 && mode<=4 &&
-                   fabsf(amp)<=(mode>=3?.60f:.30f) && (mode==0 || (!b.active && !b.recovering)) &&
-                   m.ready && !m.fault.active && !current_probe::active &&
-                   dob_probe::start(index,mode,amp)) puts("DOB ARMED");
-                else puts("REJECTED");
+                servo::State state{};
+                bool ok=servo::read(state);
+                printf("STATE %d %llu %llu %.5f %.5f %.5f %.5f %.3f\n",ok,state.timestamp_us,state.imu_us,
+                    state.wheel[0].iq_A,state.wheel[1].iq_A,state.wheel[0].speed_rad_s,state.wheel[1].speed_rad_s,state.bus_V);
                 return;
             }
-            if(dob_probe::busy() && !strncmp(line,"CURRENT ",8)) {puts("REJECTED");return;}
-            if(dynamic_test::receive(line,now,b)) return;
+#endif
             if (!strcmp(line, "STATUS"))
             {
                 status(b, m);
@@ -106,15 +107,17 @@ namespace console
             }
             else if (!strcmp(line, "STOP"))
             {
-                dynamic_test::run={};
-                stop(run, "stopped");
+#ifdef DIRECT_IQ
+                servo::stop();
+#endif
+                stop(run,"stopped");
             }
             else if (!strcmp(line, "ABORT"))
             {
                 motor::emergency_stop();
-                dynamic_test::run={};
                 stop(run, "aborted");
             }
+#ifndef DIRECT_IQ
             else if (!strcmp(line, "START") || !strcmp(line, "LIFT"))
             {
                 const bool idle = !run.requested_us && !b.active && !b.recovering;
@@ -157,6 +160,7 @@ namespace console
                     puts("REJECTED");
                 }
             }
+#endif
         }
 
         void advance(trial &run, int64_t now, const balance::status &b, const motor::foc_info &m)
@@ -285,8 +289,9 @@ namespace console
                     }
                 }
                 advance(run, now, b, m);
-                dynamic_test::advance(now,b,m);
-                if(dynamic_test::run.kind<0) dob_probe::report();
+#ifdef FOC_BENCH
+                current_probe::report(now);
+#endif
                 vTaskDelayUntil(&tick, pdMS_TO_TICKS(20));
             }
         }

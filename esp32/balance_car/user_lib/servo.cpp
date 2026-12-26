@@ -56,6 +56,9 @@ namespace servo
 #ifdef FOC_BENCH
                 if(timing::enabled) {
                     ++timing::imu_samples;
+                    timing::gyro_sum+=s.imu.gyro[1];
+                    timing::acc_sum+=s.imu.acc[0];
+                    timing::pitch_sum+=s.imu.angle[1];
                     timing::gyro+=s.imu.gyro[1]*s.imu.gyro[1];
                     timing::acc+=s.imu.acc[0]*s.imu.acc[0];
                     timing::angle+=s.imu.angle[1]*s.imu.angle[1];
