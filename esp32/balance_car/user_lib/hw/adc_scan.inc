@@ -7,7 +7,7 @@ void scan()
     printf("SAR div=%u amp=%lx/%lx cycle=%u power=%u\n",unsigned(SENS.sar_reader1_ctrl.sar1_clk_div),
            amp,amp2,unsigned(cycle),unsigned(SENS.sar_power_xpd_sar.force_xpd_sar));
     struct Test { unsigned div, wait, sample; };
-    const Test tests[]={{1,0,cycle},{2,0,cycle},{0,0,cycle},{1,1,cycle},{1,1,2},{1,1,4},{1,1,8},{1,0,cycle}};
+    const Test tests[]={{1,0,cycle},{0,1,1},{0,1,2},{0,1,3},{0,1,4},{0,1,5},{0,1,6},{0,1,7},{1,1,3},{1,1,5},{1,1,7},{1,0,cycle}};
     for(auto t:tests) {
         adc_ll_set_sar_clk_div(ADC_UNIT_1,t.div);
         SENS.sar_amp_ctrl1.val=t.wait?0x10001:amp;

@@ -25,6 +25,7 @@
 #include "soc/sens_reg.h"
 
 #include <cstdio>
+#include "dma_test.inc"
 namespace adc
 {
     namespace
@@ -1780,6 +1781,15 @@ namespace motor
          */
         void task(void *)
         {
+            // 固定硬件的 PVCC 门控；PWM 在初始化期间保持强制低电平
+            pwm::init();
+            ESP_ERROR_CHECK(gpio_set_direction(GPIO_NUM_7, GPIO_MODE_OUTPUT));
+            ESP_ERROR_CHECK(gpio_set_level(GPIO_NUM_7, 1));
+            vTaskDelay(pdMS_TO_TICKS(10));
+            dma_test::run();
+            adc::init();
+            foc::init();
+    
             const bool ok = sensor::init();
             __atomic_store_n(&sensor_ok, ok ? 1U : 0U, __ATOMIC_RELEASE);
             __atomic_store_n(&task_ready, 1U, __ATOMIC_RELEASE);
@@ -1943,15 +1953,6 @@ namespace motor
         {
             return true;
         }
-
-        // 固定硬件的 PVCC 门控；PWM 在初始化期间保持强制低电平
-        pwm::init();
-        ESP_ERROR_CHECK(gpio_set_direction(GPIO_NUM_7, GPIO_MODE_OUTPUT));
-        ESP_ERROR_CHECK(gpio_set_level(GPIO_NUM_7, 1));
-        vTaskDelay(pdMS_TO_TICKS(10));
-        adc::init();
-        adc::scan();
-        foc::init();
 
         if(xTaskCreatePinnedToCore(task, "motor_control", 8192,
                                    nullptr, 5, nullptr, 1) != pdPASS)
