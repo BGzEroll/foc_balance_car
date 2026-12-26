@@ -180,6 +180,20 @@ namespace i2c
             cmd.ack_val=nack;
             i2c_ll_master_write_cmd_reg(hw,cmd,pos++);
         };
+#ifdef FOC_BENCH
+        if(!size) {
+            // 独立的配置事务，只在上一次编码器接收完成后插入。
+            uint8_t config[]={uint8_t(ctx.address<<1),0x1a,*reg};
+            i2c_ll_write_txfifo(hw,config,3);
+            command(I2C_LL_CMD_RESTART);
+            command(I2C_LL_CMD_WRITE,3);
+            command(I2C_LL_CMD_STOP);
+            i2c_ll_update(hw);
+            ctx.submitted_us=sys_time::get_us_tick();
+            i2c_ll_start_trans(hw);
+            return;
+        }
+#endif
         const auto addr=uint8_t(ctx.address<<1);
         const uint8_t tx[]={addr,*reg,uint8_t(addr|1)};
         if(!retained) {
@@ -206,7 +220,7 @@ namespace i2c
            hw->sr.rxfifo_cnt!=ctx.length) return false;
         ctx.completion_time_us=sys_time::get_us_tick();
         timing::i2c_core[&ctx==&right]=xPortGetCoreID();
-        i2c_ll_read_rxfifo(hw,ctx.rx,ctx.length);
+        if(ctx.length)i2c_ll_read_rxfifo(hw,ctx.rx,ctx.length);
         return true;
     }
 
@@ -1256,7 +1270,7 @@ namespace sensor
 {
     namespace
     {
-        constexpr uint64_t MPU_PERIOD_US = imu_period_us;
+
         constexpr uint64_t I2C_TIMEOUT_US = 2000;
 
         portMUX_TYPE package_lock = portMUX_INITIALIZER_UNLOCKED;
@@ -1322,8 +1336,9 @@ namespace sensor
             timing::record(timing::XFER_L, i2c::left.completion_time_us-i2c::left.submitted_us);
             timing::record(timing::GAP_L, i2c::left.completion_time_us-as5600::left.last_time_us);
             i2c::left.pending = false;
-            publish_left(as5600::process(as5600::left, i2c::left.completion_time_us));
+            const auto stamp=i2c::left.completion_time_us;
             as5600::start_left_read();
+            publish_left(as5600::process(as5600::left, stamp));
         }
 
         /**
@@ -1336,25 +1351,33 @@ namespace sensor
             const uint64_t now_us = i2c::right.completion_time_us;
             timing::record(timing::XFER_R, now_us-i2c::right.submitted_us);
             timing::record(timing::GAP_R, now_us-as5600::right.last_time_us);
-            publish_right(as5600::process(as5600::right, now_us));
 
+
+#ifdef FOC_BENCH
+            auto requested=__atomic_load_n(&setting,__ATOMIC_ACQUIRE);
+            if(requested) {
+                i2c::right.address=mpu6050::ADDRESS;
+                uint8_t value=requested&255;
+                i2c::read(i2c::right,&value,nullptr,0);
+                publish_right(as5600::process(as5600::right, now_us));
+                return;
+            }
+#endif
             // 到达 IMU 采样时刻时，暂时切换到 MPU6050
             if(now_us >= next_imu_time_us)
             {
                 do
                 {
-                    next_imu_time_us += MPU_PERIOD_US;
+                    next_imu_time_us += imu_period_us;
                 }
                 while(now_us >= next_imu_time_us);
 
                 right_reading_imu = true;
-                i2c::set_right_address(mpu6050::ADDRESS);
+                i2c::right.address=mpu6050::ADDRESS;
                 mpu6050::start_read();
-
-                return;
-            }
-
-            as5600::start_right_read();
+            } else as5600::start_right_read();
+            // FIFO 仅在下一次 complete 中取出，可安全地边传输边解析上一帧。
+            publish_right(as5600::process(as5600::right, now_us));
         }
 
         /**
@@ -1366,7 +1389,7 @@ namespace sensor
 
             const uint64_t imu_time = i2c::right.completion_time_us;
             // Buffers are distinct: start the next encoder transfer before conversion/notification.
-            i2c::set_right_address(as5600::ADDRESS);
+            i2c::right.address=as5600::ADDRESS;
             right_reading_imu = false;
             as5600::start_right_read();
             imu_data data{};
@@ -1401,7 +1424,7 @@ namespace sensor
                 i2c::rebuild(i2c::right);
 
                 right_reading_imu = false;
-                next_imu_time_us = now_us + MPU_PERIOD_US;
+                next_imu_time_us = now_us + imu_period_us;
 
                 as5600::start_right_read();
             }
@@ -1451,7 +1474,7 @@ namespace sensor
 
 
         next_imu_time_us =
-            sys_time::get_us_tick() + MPU_PERIOD_US;
+            sys_time::get_us_tick() + imu_period_us;
 
         as5600::start_left_read();
         as5600::start_right_read();
@@ -1485,6 +1508,16 @@ namespace sensor
 
         if(i2c::complete(i2c::right))
         {
+#ifdef FOC_BENCH
+            if(!i2c::right.length) {
+                imu_period_us=setting>>8;
+                next_imu_time_us=i2c::right.completion_time_us+imu_period_us;
+                i2c::right.address=as5600::ADDRESS;
+                as5600::start_right_read();
+                __atomic_store_n(&setting,0U,__ATOMIC_RELEASE);
+            }
+            else
+#endif
             if(right_reading_imu)
             {
                 handle_imu();

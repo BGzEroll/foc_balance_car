@@ -18,7 +18,9 @@ inline Signal sig[2]{};
 inline float gyro=0, acc=0, angle=0, max_pitch=0;
 inline unsigned imu_samples=0, begins, duration;
 inline unsigned isr_cycles=0,loops=0, foc_cycles=0, poll_cycles=0;
-inline unsigned adc_mode=0;
+struct Point {unsigned us;float target,id,iq,speed;};
+inline Point points[2][300];
+inline unsigned captured[2],step;
 
 inline unsigned prediction=1;
 inline unsigned adc_core=99,i2c_core[2]={99,99};

@@ -1106,7 +1106,8 @@ namespace foc
 
         const float dt = dt_us * 1.0e-6f;
         const float filter_step = dt * CURRENT_FILTER_RATE;
-        const float filter_weight = filter_step / (1.0f + filter_step);
+        constexpr float nominal=0.0001f*CURRENT_FILTER_RATE;
+        const float filter_weight = dt_us==100 ? nominal/(1.f+nominal) : filter_step/(1.f+filter_step);
         const float measured_a = adc::current(index * 2, raw.raw_a, index);
         const float measured_b = adc::current(index * 2 + 1, raw.raw_b, index);
         state.filtered_a += filter_weight * (measured_a - state.filtered_a);
@@ -1128,9 +1129,7 @@ namespace foc
         const float id = ia * cs + beta * sn;
         const float iq = beta * cs - ia * sn;
 
-        const uint64_t now = static_cast<uint64_t>(esp_timer_get_time());
-        const uint32_t age = static_cast<uint32_t>(now) - raw.timestamp_us;
-        info.timestamp_us = now >= age ? now - age : 0;
+        info.timestamp_us=encoder.timestamp_us+int32_t(raw.timestamp_us-uint32_t(encoder.timestamp_us));
         info.electrical_angle_rad = theta;
         info.mechanical_angle_rad = encoder.angle_rad;
         info.mechanical_speed_rad_s = encoder.speed_rad_s;
@@ -1213,7 +1212,7 @@ namespace foc
                 ((pwm::PERIOD-raw.a_start)/80+50*pwm::decimation)*1.e-6f),sn,cs);
 #endif
         output = modulation(vd, vq, cs, sn, bus);
-        output.generation = pwm::get_generation();
+
         output.sample_us = raw.timestamp_us;
         return true;
     }
@@ -1614,9 +1613,15 @@ namespace motor
             current_info current{};
             pwm::command output{};
 
+            auto target=get_target(index);
+#ifdef FOC_BENCH
+            const auto dt=sample.timestamp_us-__atomic_load_n(&timing::step,__ATOMIC_ACQUIRE);
+            if(timing::step && dt<25000)
+                target.iq_A=(index?1.f:-1.f)*(dt<4000?0.f:dt<12000?.5f:dt<20000?-.5f:0.f);
+#endif
             auto math_start=esp_cpu_get_cycle_count();
             if(!foc::update(
-                index, sample, encoder, get_target(index),
+                index, sample, encoder, target,
                 aligning, theta, voltage, current, output))
             {
                 pwm::trip(fault_code::SAMPLE_TIMEOUT, index, 0, 0,
@@ -1632,7 +1637,13 @@ namespace motor
                 v.id2+=current.id_A*current.id_A;
                 v.iq2+=current.iq_A*current.iq_A;
                 v.iq_sum+=current.iq_A;
-                const auto err=current.iq_A-get_target(index).iq_A;
+                const auto err=current.iq_A-target.iq_A;
+#ifdef FOC_BENCH
+                if(timing::step && dt<25000 && timing::captured[index]<300) {
+                    auto &v=timing::points[index][timing::captured[index]++];
+                    v={dt,target.iq_A,current.id_A,current.iq_A,current.mechanical_speed_rad_s};
+                }
+#endif
                 v.err2+=err*err;
                 if(fabsf(current.iq_A)>v.peak)v.peak=fabsf(current.iq_A);
                 if(fabsf(current.mechanical_speed_rad_s)>v.velocity)v.velocity=fabsf(current.mechanical_speed_rad_s);

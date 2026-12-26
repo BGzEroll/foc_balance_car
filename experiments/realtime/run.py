@@ -13,7 +13,7 @@ def matrix(suite):
                          (500,[1600,1700,1800,1900]),
                          (250,[3250,3750,3900]),(100,[5000,7000,8500,9000,9500,9800])]:
             for us in sorted([0,250,500,1000,1500,2000,2500,3000,3500,4000]+extra):
-                yield f'LOAD {hz} {us} 16 1000 1 3 .16 5'
+                yield f'LOAD {hz} {us} 16 1000 0 3 .16 5'
     elif suite=='memory':
         for mixed in (0,1):
             for kib in (1,4,16,32,64,96,112,128,144):
@@ -53,7 +53,7 @@ if __name__=='__main__':
         args.port,=[p.device for p in list_ports.comports() if (p.vid,p.pid)==(0x1a86,0x55d3)]
     out=args.output.open('x',buffering=1)
     print(hashlib.sha256(args.binary.read_bytes()).hexdigest(),file=out)
-    dev=serial.Serial(None,115200,timeout=.05)
+    dev=serial.Serial(None,115200,timeout=.05,exclusive=True)
     dev.dtr=dev.rts=False
     dev.port=args.port
     dev.open()
@@ -66,14 +66,14 @@ if __name__=='__main__':
         if cmd!='STATUS':print('HOST',cmd,file=out)
     def wait(prefix,timeout=2,telemetry=False):
         end=time.monotonic()+timeout
-        next_poll=0
+        next_poll=time.monotonic()+.01
         while time.monotonic()<end:
             if telemetry and args.telemetry and time.monotonic()>next_poll:
                 send('STATUS')
                 next_poll=time.monotonic()+1/args.telemetry
             line=dev.readline().decode(errors='replace').strip()
             if not line:continue
-            if line.startswith(('CORE ','WHEEL ','LOAD ','MODE ','TIMING ','SIG ','SENSE ','RT ','CURRENT','PAD ','HEAP ','STACK ','CPU ','STATUS ','PI ','ADC ','MATH ','TRACE ','CAL ','FAST ','POINT ','BUS ','PHASE ','ENCODER_CONFIG ','END ','INFO ')) or 'Used:' in line or 'Shared:' in line:
+            if line.startswith(('IMU ','CORE ','WHEEL ','LOAD ','MODE ','TIMING ','SIG ','SENSE ','RT ','CURRENT','PAD ','HEAP ','STACK ','CPU ','STATUS ','PI ','ADC ','MATH ','TRACE ','CAL ','FAST ','POINT ','BUS ','PHASE ','ENCODER_CONFIG ','END ','INFO ')) or 'Used:' in line or 'Shared:' in line:
                 if not telemetry or not line.startswith('STATUS '):print(line,file=out)
             if line.startswith(('Guru','abort(','REJECTED','ESP_ERROR_CHECK','assert failed','E (') ) and 'NimBLE' not in line:
                 print(line,file=out)
@@ -95,7 +95,7 @@ if __name__=='__main__':
         wait('PAD ')
         for cmd in matrix(args.suite):
             if not cmd.strip() or cmd.startswith('#'):continue
-            if cmd.startswith(('MODE ','PI ')):
+            if cmd.startswith(('MODE ','PI ','IMU ')):
                 send(cmd)
                 wait(cmd.split()[0]+' ')
                 continue

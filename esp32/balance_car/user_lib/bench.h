@@ -1,5 +1,7 @@
 #pragma once
 #include "servo.h"
+#include "timing.h"
+#include "hw/sensor.h"
 #include "esp_cpu.h"
 #include <array>
 #include <algorithm>
@@ -67,13 +69,13 @@ namespace bench
             for(unsigned i=0;i<w.size;++i)w.data[i]=float(i%31)/31.f;
             unsigned base=~0u;
             // 每组固定 block 数，取最短的无抢占整段作为校准值，不把中断计入工作量。
-            for(int repeat=0;repeat<12;++repeat)
+            for(int repeat=0;repeat<6;++repeat)
             {
                 unsigned begin=esp_cpu_get_cycle_count();
-                for(int i=0;i<64;++i)w.block();
+                for(int i=0;i<128;++i)w.block();
                 base=std::min(base,unsigned(esp_cpu_get_cycle_count()-begin));
             }
-            unsigned blocks=(t.us*240*64+base/2)/base;
+            unsigned blocks=(t.us*240*128+base/2)/base;
             unsigned period=1000000/t.hz, elapsed=0, done=0, missed=0, skipped=0;
             uint64_t total=0;
             unsigned longest=0,worst=0,max_gap=0,max_age=0;
@@ -125,6 +127,26 @@ namespace bench
             __atomic_store_n(&cancel,1U,__ATOMIC_RELEASE);
             servo::stop();
             puts("END stopped");
+            return true;
+        }
+        unsigned hz,dlpf;
+        if(sscanf(line,"IMU %u %u",&hz,&dlpf)==2 && hz>=200 && hz<=1000 && dlpf<=2) {
+            __atomic_store_n(&sensor::setting,((1000000/hz)<<8)|dlpf,__ATOMIC_RELEASE);
+            vTaskDelay(pdMS_TO_TICKS(150));
+            printf("IMU %u %u %u\n",hz,dlpf,sensor::setting);
+            return true;
+        }
+        if(!strcmp(line,"STEP")) {
+            timing::captured[0]=timing::captured[1]=0;
+            __atomic_store_n(&timing::step,unsigned(esp_timer_get_time()),__ATOMIC_RELEASE);
+            vTaskDelay(pdMS_TO_TICKS(40));
+            __atomic_store_n(&timing::step,0U,__ATOMIC_RELEASE);
+            for(int i=0;i<2;++i)
+                for(unsigned j=0;j<timing::captured[i];++j) {
+                    const auto &p=timing::points[i][j];
+                    printf("POINT %d %u %.2f %.5f %.5f %.4f\n",i,p.us,p.target,p.id,p.iq,p.speed);
+                }
+            puts("END step");
             return true;
         }
         if(strncmp(line,"LOAD ",5))return false;

@@ -1,0 +1,55 @@
+--- a/esp32/balance_car/user_lib/hw/motor.cpp
++++ b/esp32/balance_car/user_lib/hw/motor.cpp
+@@ -1,3 +1,4 @@
++#include "ref_step.h"
+ #include "motor.h"
+ #include "dob_probe.h"
+ #include "timing.h"
+@@ -1301,6 +1302,11 @@
+                 }
+             }
+ 
++            const unsigned elapsed=raw.timestamp_us-__atomic_load_n(&step::start,__ATOMIC_ACQUIRE);
++            if(step::start && elapsed<25000) {
++                target_q=(index?1.f:-1.f)*(elapsed<4000?0.f:elapsed<12000?.5f:elapsed<20000?-.5f:0.f);
++                if(step::n[index]<160)step::raw[index][step::n[index]++]={elapsed,target_q,id,iq,encoder.speed_rad_s};
++            }
+             current_probe::reference(index,target_d,target_q);
+             const float error_d = target_d - id;
+             const float error_q = target_q - iq;
+--- a/esp32/balance_car/user_lib/console.cpp
++++ b/esp32/balance_car/user_lib/console.cpp
+@@ -1,3 +1,5 @@
++#include "ref_step.h"
++#include "esp_heap_caps.h"
+ #include "controller/balance.h"
+ #include "hw/motor.h"
+ #include "hw/gamepad.h"
+@@ -61,6 +63,17 @@
+         void receive(const char *line, trial &run, int64_t now,
+                      const balance::status &b, const motor::foc_info &m)
+         {
++            if(!strcmp(line,"STEP")) {
++                step::n[0]=step::n[1]=0;
++                __atomic_store_n(&step::start,unsigned(esp_timer_get_time()),__ATOMIC_RELEASE);
++                vTaskDelay(pdMS_TO_TICKS(40));
++                __atomic_store_n(&step::start,0U,__ATOMIC_RELEASE);
++                for(int i=0;i<2;++i)for(unsigned j=0;j<step::n[i];++j) {
++                    const auto &p=step::raw[i][j];
++                    printf("POINT %d %u %.2f %.5f %.5f %.4f\n",i,p.us,p.target,p.id,p.iq,p.speed);
++                }
++                puts("END step");return;
++            }
+             if(!strncmp(line, "DOB ", 4))
+             {
+                 unsigned index, mode; float amp;
+--- /dev/null
++++ b/esp32/balance_car/user_lib/ref_step.h
+@@ -0,0 +1,7 @@
++#pragma once
++#include <cstdint>
++namespace step {
++struct Point { unsigned us; float target,id,iq,speed; };
++inline Point raw[2][160];
++inline unsigned start,n[2];
++}
