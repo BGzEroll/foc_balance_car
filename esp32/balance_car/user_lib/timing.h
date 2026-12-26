@@ -7,7 +7,7 @@ namespace timing {
 enum Metric { XFER_L, XFER_R, GAP_L, GAP_R, AGE_L, AGE_R,
               WAIT_L, WAIT_R, EXEC_L, EXEC_R, LATCH_L, LATCH_R,
               IMU_JITTER, WAKE, ATTITUDE, CONTROL, ADC_L,ADC_R,SKEW_L,SKEW_R,IRQ_L,IRQ_R,PHASE_L,PHASE_R,
-              POST_L,POST_R,PUBLISH_L,PUBLISH_R,WRITE,MARGIN,COUNT };
+              POST_L,POST_R,PUBLISH_L,PUBLISH_R,WRITE,MARGIN,OFFSET,COUNT };
 struct Wheel { unsigned band[10],bad[10],streak,longest,skipped,late[4]; };
 inline Wheel wheel[2]{};
 inline unsigned adc_core=99,i2c_core[2]={99,99};

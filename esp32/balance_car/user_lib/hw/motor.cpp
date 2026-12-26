@@ -6,6 +6,8 @@
 #include "sensor.h"
 #include <math.h>
 #include "driver/gpio.h"
+#include "esp_intr_alloc.h"
+#include "soc/interrupts.h"
 #include "driver/mcpwm_prelude.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali.h"
@@ -212,7 +214,7 @@ namespace pwm
     constexpr uint32_t CYCLES_PER_TICK = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ / 80;
     constexpr uint32_t NEUTRAL = 2000;
     constexpr uint32_t PEAK = PERIOD / 2;
-    constexpr uint32_t SAMPLE_TIMER_INDEX = 2;
+    constexpr uint32_t SAMPLE_TIMER_INDEX = 1;
     constexpr int32_t SAMPLE_GUARD_TICKS = 160;
     constexpr int32_t CONVERSION_TICKS = 440;
     constexpr int32_t SAMPLE_LATENCY_TICKS = 160;
@@ -252,52 +254,33 @@ namespace pwm
     {
         constexpr int32_t PINS[6] = {35, 34, 33, 12, 11, 10};
 
-        template<typename T>
-        struct mailbox
+        struct Drive
         {
-            uint32_t version = 0;
-            T value{};
+            mcpwm_timer_handle_t timer, sample_timer;
+            mcpwm_oper_handle_t operators[2];
+            mcpwm_gen_handle_t generators[3];
+            command queued, applied;
+            sample latest;
+            uint32_t trigger, planned, cycle, sequence;
         };
-
-        static_assert(sizeof(sample) % sizeof(uint32_t) == 0);
-        static_assert(sizeof(command) % sizeof(uint32_t) == 0);
-
-        mcpwm_timer_handle_t timer = nullptr;
-        mcpwm_timer_handle_t commit_timer = nullptr;
-        mcpwm_timer_handle_t sample_timer = nullptr;
-        mcpwm_sync_handle_t sync = nullptr;
-        mcpwm_oper_handle_t operators[3] = {};
-        mcpwm_cmpr_handle_t comparators[6] = {};
-        mcpwm_gen_handle_t generators[6] = {};
-
-        mailbox<sample> samples[2] = {};
-        mailbox<command> commands[2] = {};
-        command last_consumed[2] = {};
-
-        uint32_t queued_sample[2] = {}, latched_sample[2] = {};
-        uint32_t queued[6] =
-        {
-            NEUTRAL, NEUTRAL, NEUTRAL,
-            NEUTRAL, NEUTRAL, NEUTRAL
-        };
-        uint32_t applied[6] =
-        {
-            NEUTRAL, NEUTRAL, NEUTRAL,
-            NEUTRAL, NEUTRAL, NEUTRAL
-        };
+        Drive drive[2]{};
+        inline mcpwm_dev_t *unit(unsigned i) { return i ? &MCPWM1 : &MCPWM0; }
+        constexpr uint32_t ZERO=MCPWM_LL_EVENT_TIMER_EMPTY(0);
+        constexpr uint32_t SAMPLE=MCPWM_LL_EVENT_TIMER_FULL(SAMPLE_TIMER_INDEX);
+        unsigned decimation=1;
+        unsigned mode=3;
 
         uint32_t wanted = 0;
         uint32_t enabled = 0;
         uint32_t pending = 0;
         uint32_t mask = 0;
         uint32_t generation = 0;
-        uint32_t cycle = 0;
-        uint32_t enable_cycle = 0;
+
         uint32_t heartbeat_us = 0;
         uint32_t last_valid_sample_us[2] = {};
         uint32_t bus_raw = 0;
         uint32_t bus_us = 0;
-        uint32_t sample_index = 0, planned = 0;
+
 
         uint32_t fault = 0;
         uint32_t fault_motor = 0xFF;
@@ -324,95 +307,24 @@ namespace pwm
          *
          * @return 周期内相位计数
          */
-        uint32_t IRAM_ATTR phase()
+        uint32_t IRAM_ATTR phase(unsigned i)
         {
             mcpwm_timer_status_reg_t status{};
-            status.val = MCPWM0.timer[0].timer_status.val;
+            status.val = unit(i)->timer[0].timer_status.val;
             const uint32_t value = status.timer_direction
                 ? PERIOD - status.timer_value
                 : status.timer_value;
             return value % PERIOD;
         }
 
-        /**
-         * @brief 向跨核邮箱写入完整数据
-         *
-         * @param[in, out] box 邮箱
-         * @param[in] value 新数据
-         */
-        template<typename T>
-        void IRAM_ATTR publish(mailbox<T> &box, const T &value)
-        {
-            __atomic_add_fetch(&box.version, 1U, __ATOMIC_ACQ_REL);
-            uint32_t *dst = reinterpret_cast<uint32_t *>(&box.value);
-            const uint32_t *src = reinterpret_cast<const uint32_t *>(&value);
-
-            for(uint32_t i = 0; i < sizeof(T) / sizeof(uint32_t); ++i)
-            {
-                __atomic_store_n(dst + i, src[i], __ATOMIC_RELAXED);
-            }
-
-            __atomic_add_fetch(&box.version, 1U, __ATOMIC_RELEASE);
-        }
-
-        /**
-         * @brief 从跨核邮箱读取一致的快照
-         *
-         * @param[in] box 邮箱
-         * @param[out] value 结果
-         *
-         * @return true 取得一致数据
-         */
-        template<typename T>
-        bool IRAM_ATTR consume(const mailbox<T> &box, T &value)
-        {
-            for(uint32_t attempt = 0; attempt < 3; ++attempt)
-            {
-                const uint32_t version =
-                    __atomic_load_n(&box.version, __ATOMIC_ACQUIRE);
-
-                if(version & 1U)
-                {
-                    continue;
-                }
-
-                uint32_t *dst = reinterpret_cast<uint32_t *>(&value);
-                const uint32_t *src = reinterpret_cast<const uint32_t *>(&box.value);
-
-                for(uint32_t i = 0; i < sizeof(T) / sizeof(uint32_t); ++i)
-                {
-                    dst[i] = __atomic_load_n(src + i, __ATOMIC_RELAXED);
-                }
-
-                __atomic_thread_fence(__ATOMIC_ACQUIRE);
-
-                if(version == __atomic_load_n(&box.version, __ATOMIC_ACQUIRE))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
     }
 
-    /**
-     * @brief 立即关闭六路 PWM 输出
-     *
-     * @note 可以从 MCPWM ISR 调用
-     */
     void IRAM_ATTR stop()
     {
         __atomic_store_n(&wanted, 0U, __ATOMIC_RELEASE);
-
-        for(uint32_t i = 0; i < 6; ++i)
-        {
-            if(generators[i] != nullptr)
-            {
-                mcpwm_generator_set_force_level(generators[i], 0, true);
-            }
-        }
-
+        for(auto &d:drive)
+            for(auto gen:d.generators)
+                mcpwm_generator_set_force_level(gen,0,true);
         __atomic_store_n(&enabled, 0U, __ATOMIC_RELEASE);
         __atomic_store_n(&pending, 0U, __ATOMIC_RELEASE);
     }
@@ -507,7 +419,7 @@ namespace pwm
      */
     bool is_running()
     {
-        return __atomic_load_n(&enabled, __ATOMIC_ACQUIRE) != 0;
+        return __atomic_load_n(&enabled, __ATOMIC_ACQUIRE) == 3;
     }
 
     /**
@@ -592,82 +504,97 @@ namespace pwm
      */
     bool get_sample(uint32_t index, sample &out)
     {
-        if(samples[index].value.sequence==out.sequence)return false;
-        return consume(samples[index], out);
+        const auto &value=drive[index].latest;
+        if(__atomic_load_n(&value.sequence,__ATOMIC_ACQUIRE)==out.sequence)return false;
+        const auto level=portSET_INTERRUPT_MASK_FROM_ISR();
+        out=value;
+        portCLEAR_INTERRUPT_MASK_FROM_ISR(level);
+        return true;
     }
 
-    /**
-     * @brief 提交一组 PWM 占空比命令
-     *
-     * @param[in] index 电机索引
-     * @param[in] value 控制任务计算的命令
-     */
+    // 两相受同一中心对齐低侧窗口约束，窄相放在第一位可更早完成第二相。
+    inline bool reverse(const command &cmd) { return (mode&2) && cmd.duty_b>cmd.duty_a; }
+
+    void IRAM_ATTR write_shadow(unsigned i, const command &value)
+    {
+        auto *hw=unit(i);
+        auto &d=drive[i];
+        const bool swap=reverse(value);
+        int a=swap?value.duty_b:value.duty_a;
+        int b=swap?value.duty_a:value.duty_b;
+        int lower=(a>b-CONVERSION_TICKS?a:b-CONVERSION_TICKS)+SAMPLE_GUARD_TICKS;
+        int upper_a=PERIOD-a-SAMPLE_GUARD_TICKS-CONVERSION_TICKS;
+        int upper_b=PERIOD-b-SAMPLE_GUARD_TICKS-2*CONVERSION_TICKS;
+        int upper=(upper_a<upper_b?upper_a:upper_b)-SAMPLE_LATENCY_TICKS;
+        int trigger=lower<=upper?lower:(lower+upper)/2;
+        if(trigger<2080 && upper>=2080)trigger=2080;
+        mcpwm_ll_operator_set_compare_value(hw,0,0,value.duty_a);
+        mcpwm_ll_operator_set_compare_value(hw,0,1,value.duty_b);
+        mcpwm_ll_operator_set_compare_value(hw,1,0,value.duty_c);
+        mcpwm_ll_timer_set_sync_phase_value(hw,SAMPLE_TIMER_INDEX,PEAK-trigger);
+        d.trigger=trigger;
+        d.queued=value;
+    }
+
+    // 同核直接写下一 TEZ 的影子寄存器，三相与下一周期采样计划一起发布。
     void set_command(uint32_t index, const command &value)
     {
-        publish(commands[index], value);
-        timing::record(timing::PUBLISH_L+index,now32()-value.sample_us);
+        const auto level=portSET_INTERRUPT_MASK_FROM_ISR();
+        const auto begin=phase(index);
+        if(begin<7600 && !(mcpwm_ll_intr_get_status(unit(index))&ZERO))
+        {
+            write_shadow(index,value);
+            const auto end=phase(index);
+            portCLEAR_INTERRUPT_MASK_FROM_ISR(level);
+            if(end<begin || end>7840)trip(motor::fault_code::PWM_UPDATE);
+            timing::record(timing::WRITE,(end-begin+4)/8);
+            timing::record(timing::MARGIN,(PERIOD-end)/80);
+            timing::record(timing::PUBLISH_L+index,now32()-value.sample_us);
+        } else portCLEAR_INTERRUPT_MASK_FROM_ISR(level);
     }
 
-    /**
-     * @brief 根据下一周期的 A/B 低侧导通区间安排采样触发
-     *
-     * @note 仅调整采样定时器同步相位，PWM 中心调制和命令提交时刻不变
-     */
-    void IRAM_ATTR schedule_sample()
+    void IRAM_ATTR on_empty(unsigned index)
     {
-        const int32_t a = queued[3U * sample_index];
-        const int32_t b = queued[3U * sample_index + 1U];
-        const int32_t lower = a > b - CONVERSION_TICKS ?
-            a + SAMPLE_GUARD_TICKS : b + SAMPLE_GUARD_TICKS - CONVERSION_TICKS;
-        const int32_t end_a = PERIOD - a - SAMPLE_GUARD_TICKS - CONVERSION_TICKS;
-        const int32_t end_b = PERIOD - b - SAMPLE_GUARD_TICKS - 2 * CONVERSION_TICKS;
-        const int32_t upper = (end_a < end_b ? end_a : end_b) - SAMPLE_LATENCY_TICKS;
-
-        // 名义窗口不足时取折中触发，实际转换窗口仍逐次判定。
-        const int32_t trigger = lower <= upper ? lower : (lower + upper) / 2;
-        planned=trigger;
-        mcpwm_ll_timer_set_sync_phase_direction(&MCPWM0, SAMPLE_TIMER_INDEX, MCPWM_TIMER_DIRECTION_UP);
-        mcpwm_ll_timer_set_sync_phase_value(&MCPWM0, SAMPLE_TIMER_INDEX, PEAK - trigger);
-    }
-
-    /**
-     * @brief PWM 周期零点回调：看门狗及母线采样
-     *
-     * @return false 不要求任务切换
-     */
-    bool IRAM_ATTR on_empty(
-        mcpwm_timer_handle_t,
-        const mcpwm_timer_event_data_t *,
-        void *)
-    {
-        const uint32_t now = now32();
-        ++cycle;
-        for(unsigned i=0; i<2; ++i) {
-            if(queued_sample[i] && queued_sample[i]!=latched_sample[i])
+        auto &d=drive[index];
+        const uint32_t now=now32();
+        ++d.cycle;
+        if(d.queued.sample_us && d.applied.sample_us!=d.queued.sample_us && timing::enabled)
+        {
+            const auto delay=now-d.queued.sample_us-(phase(index)+40)/80;
+            timing::record(timing::LATCH_L+index,delay);
+            ++timing::wheel[index].late[delay<300?delay/100:3];
+        }
+        d.applied=d.queued;
+        d.planned=d.trigger;
+        const unsigned bit=1U<<index;
+        if(wanted && !(enabled&bit))
+        {
+            if(pending&bit)
+                __atomic_fetch_or(&enabled,bit,__ATOMIC_RELEASE);
+            else
+            {
+                // 下一零点同时装入中性比较值和强制释放，标定时另一组仍拉低。
+                write_shadow(index,command{});
+                for(unsigned op=0;op<2;++op)
                 {
-                    const auto delay=now-queued_sample[i]-(phase()+40)/80;
-                    timing::record(timing::LATCH_L+i,delay);
-                    if(timing::enabled) ++timing::wheel[i].late[delay<300?delay/100:3];
+                    auto &reg=unit(index)->operators[op].gen_force;
+                    mcpwm_gen_force_reg_t force{};
+                    force.val=reg.val;
+                    force.gen_cntuforce_upmethod=1;
+                    force.gen_a_cntuforce_mode=force.gen_b_cntuforce_mode=(mask&bit)?0:1;
+                    reg.val=force.val;
                 }
-            latched_sample[i]=queued_sample[i];
+                pending|=bit;
+            }
         }
-
-        for(uint32_t i = 0; i < 6; ++i)
-        {
-            applied[i] = queued[i];
+        if(enabled==3 && (mask&bit) && d.applied.sample_us &&
+           now-d.applied.sample_us>PWM_COMMAND_TIMEOUT_US)
+            trip(motor::fault_code::SAMPLE_TIMEOUT,index,0,0,motor::fault_source::PWM_COMMAND,now-d.applied.sample_us);
+        if(index)return;
+        if(timing::enabled && (d.cycle%10)==0) {
+            auto a=phase(0),b=phase(1),c=phase(0);
+            timing::record(timing::OFFSET,(b+PERIOD-(a+c)/2+PERIOD-3872)%PERIOD);
         }
-
-        if(pending && static_cast<int32_t>(cycle - enable_cycle) >= 0)
-        {
-            __atomic_store_n(&enabled, 1U, __ATOMIC_RELEASE);
-            __atomic_store_n(&pending, 0U, __ATOMIC_RELEASE);
-        }
-
-        if(!wanted && (enabled || pending))
-        {
-            stop();
-        }
-
         if(wanted)
         {
             if(static_cast<int32_t>(
@@ -719,172 +646,47 @@ namespace pwm
             }
         }
 
-        return false;
     }
 
-    /**
-     * @brief PWM 峰值回调：在正确时隙释放输出强制状态
-     *
-     * @return false 不要求任务切换
-     */
-    bool IRAM_ATTR on_peak(
-        mcpwm_timer_handle_t,
-        const mcpwm_timer_event_data_t *,
-        void *)
+    void IRAM_ATTR on_sample(unsigned index)
     {
-        if(!enabled && !pending && wanted && fault == 0)
-        {
-            const uint32_t position = phase();
-
-            if(position >= 4000 && position < 6400)
-            {
-                const uint32_t active = __atomic_load_n(&mask, __ATOMIC_ACQUIRE);
-
-                for(uint32_t op = 0; op < 3; ++op)
-                {
-                    mcpwm_gen_force_reg_t force{};
-                    force.val = MCPWM0.operators[op].gen_force.val;
-                    force.gen_cntuforce_upmethod = 1;
-                    force.gen_a_cntuforce_mode =
-                        (active & (1U << ((2U * op) / 3U))) ? 0 : 1;
-                    force.gen_b_cntuforce_mode =
-                        (active & (1U << ((2U * op + 1U) / 3U))) ? 0 : 1;
-                    MCPWM0.operators[op].gen_force.val = force.val;
-                }
-
-                enable_cycle = cycle + 1U;
-                __atomic_store_n(&pending, 1U, __ATOMIC_RELEASE);
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @brief 在验证过的相位窗口更新六路比较值
-     *
-     * @return false 不要求任务切换
-     */
-    bool IRAM_ATTR on_commit(
-        mcpwm_timer_handle_t,
-        const mcpwm_timer_event_data_t *,
-        void *)
-    {
-        schedule_sample();
-        command value[2]{};
-
-        for(unsigned i=0;i<2;++i)
-        {
-            // A writer collision on one motor must not discard the other's new command.
-            if(consume(commands[i], value[i])) last_consumed[i]=value[i];
-            else value[i]=last_consumed[i];
-        }
-
-        const uint32_t active = __atomic_load_n(&mask, __ATOMIC_ACQUIRE);
-        const uint32_t tag = __atomic_load_n(&generation, __ATOMIC_ACQUIRE);
-        const uint32_t now = now32();
-
-        for(uint32_t i = 0; i < 2; ++i)
-        {
-            if(!wanted || !(active & (1U << i)) || value[i].generation != tag)
-            {
-                value[i] = command{};
-            }
-            else if(enabled && value[i].sample_us != 0 &&
-                    now - value[i].sample_us > PWM_COMMAND_TIMEOUT_US)
-            {
-                trip(motor::fault_code::SAMPLE_TIMEOUT, i, 0, 0,
-                    motor::fault_source::PWM_COMMAND, now - value[i].sample_us);
-                return false;
-            }
-        }
-
-        const uint32_t begin = phase();
-
-        if(begin < 6800 || begin > 7600)
-        {
-            return false;
-        }
-
-        const uint32_t duty[6] =
-        {
-            value[0].duty_a, value[0].duty_b, value[0].duty_c,
-            value[1].duty_a, value[1].duty_b, value[1].duty_c
-        };
-
-        for(uint32_t i = 0; i < 6; ++i)
-        {
-            if(duty[i] != queued[i])
-                mcpwm_ll_operator_set_compare_value(&MCPWM0,i/2,i%2,duty[i]);
-        }
-
-        const uint32_t end = phase();
-
-        if(end < begin || end > 7840)
-        {
-            trip(motor::fault_code::PWM_UPDATE);
-            return false;
-        }
-
-        for(uint32_t i = 0; i < 6; ++i)
-        {
-            queued[i] = duty[i];
-        }
-        for(unsigned i=0;i<2;++i) queued_sample[i]=value[i].sample_us;
-
-        schedule_sample();
-        timing::record(timing::WRITE,(end-begin+4)/8);
-        timing::record(timing::MARGIN,(PERIOD-end)/80);
-        return false;
-    }
-
-    /**
-     * @brief 每个采样触发时隙交替采集一台电机的两相电流
-     *
-     * @return false 不要求任务切换
-     */
-    bool IRAM_ATTR on_sample(
-        mcpwm_timer_handle_t,
-        const mcpwm_timer_event_data_t *,
-        void *)
-    {
-        static uint32_t sequence[2] = {};
-
-        const uint32_t index = sample_index;
-        sample_index ^= 1U;
-        sample out{};
-        out.timestamp_us = now32();
-        out.cycle = cycle;
-        out.sequence = ++sequence[index];
-        out.duty_a = applied[3U * index];
-        out.duty_b = applied[3U * index + 1U];
-        out.duty_c = applied[3U * index + 2U];
-
-        const bool output_enabled = enabled && (mask & (1U << index));
-        out.a_start = phase();
+        auto &d=drive[index];
+        if(decimation==2 && (d.cycle&1))return;
+        auto &out=d.latest;
+        out.timestamp_us=now32();
+        out.cycle=d.cycle;
+        out.duty_a=d.applied.duty_a;
+        out.duty_b=d.applied.duty_b;
+        out.duty_c=d.applied.duty_c;
+        const bool swap=reverse(d.applied);
+        const bool output_enabled=enabled==3 && (mask&(1U<<index));
+        out.a_start = phase(index);
         const uint32_t cycles = esp_cpu_get_cycle_count();
 
         uint16_t a = 0;
         uint16_t b = 0;
-        const bool ok_a = adc::read(adc::CHANNEL[index * 2], a);
-        out.raw_a = a;
+        const bool ok_a = adc::read(adc::CHANNEL[index * 2 + swap], a);
+
         out.a_end = out.a_start +
             (esp_cpu_get_cycle_count() - cycles + CYCLES_PER_TICK - 1U) / CYCLES_PER_TICK;
         out.b_start = out.a_end;
-        const bool ok_b = adc::read(adc::CHANNEL[index * 2 + 1], b);
-        out.raw_b = b;
+        const bool ok_b = adc::read(adc::CHANNEL[index * 2 + !swap], b);
+        out.raw_a=swap?b:a;
+        out.raw_b=swap?a:b;
         out.b_end = out.a_start +
             (esp_cpu_get_cycle_count() - cycles + CYCLES_PER_TICK - 1U) / CYCLES_PER_TICK;
         out.raw_bus = __atomic_load_n(&bus_raw, __ATOMIC_ACQUIRE);
 
+        const auto first=swap?out.duty_b:out.duty_a;
+        const auto second=swap?out.duty_a:out.duty_b;
         const bool window_a = !output_enabled ||
-            (out.a_start >= out.duty_a + SAMPLE_GUARD_TICKS &&
-             out.a_end + SAMPLE_GUARD_TICKS <= PERIOD - out.duty_a);
+            (out.a_start >= first + SAMPLE_GUARD_TICKS &&
+             out.a_end + SAMPLE_GUARD_TICKS <= PERIOD - first);
         const bool window_b = !output_enabled ||
-            (out.b_start >= out.duty_b + SAMPLE_GUARD_TICKS &&
-             out.b_end + SAMPLE_GUARD_TICKS <= PERIOD - out.duty_b);
+            (out.b_start >= second + SAMPLE_GUARD_TICKS &&
+             out.b_end + SAMPLE_GUARD_TICKS <= PERIOD - second);
         const bool raw_ok = ok_a && ok_b && a > 0 && b > 0 && a < 4095 && b < 4095;
-        const bool same_cycle = out.cycle == cycle && out.b_end < PERIOD;
+        const bool same_cycle = out.cycle == d.cycle && out.b_end < PERIOD;
 
         out.flags = (output_enabled ? 1U : 0U) |
                     (ok_a ? 2U : 0U) |
@@ -908,7 +710,7 @@ namespace pwm
             timing::adc_core=xPortGetCoreID();
             timing::record(timing::ADC_L+index,(out.b_end-out.a_start+4)/8);
             timing::record(timing::SKEW_L+index,(out.a_end-out.a_start+4)/8);
-            timing::record(timing::IRQ_L+index,(out.a_start-planned+4)/8);
+            timing::record(timing::IRQ_L+index,(out.a_start-d.planned+4)/8);
             timing::record(timing::PHASE_L+index,out.a_start/80);
             auto &w=timing::wheel[index];
             unsigned duty=out.duty_a>out.duty_b?out.duty_a:out.duty_b;
@@ -918,8 +720,17 @@ namespace pwm
                 if(++w.streak>w.longest)w.longest=w.streak;
             } else w.streak=0;
         }
-        publish(samples[index], out);
-        return false;
+        __atomic_store_n(&out.sequence,++d.sequence,__ATOMIC_RELEASE);
+    }
+
+    void IRAM_ATTR interrupt(void *arg)
+    {
+        unsigned i=uintptr_t(arg);
+        auto *hw=unit(i);
+        const auto status=mcpwm_ll_intr_get_status(hw);
+        mcpwm_ll_intr_clear_status(hw,status);
+        if(status&ZERO)on_empty(i);
+        if(status&SAMPLE)on_sample(i);
     }
 
     /**
@@ -938,8 +749,14 @@ namespace pwm
         pins.pull_down_en = GPIO_PULLDOWN_ENABLE;
         ESP_ERROR_CHECK(gpio_config(&pins));
 
+        for(unsigned i=0;i<2;++i) {
+        auto &d=drive[i];
+        auto &timer=d.timer;
+        auto &sample_timer=d.sample_timer;
+        auto &operators=d.operators;
+        mcpwm_sync_handle_t sync;
         mcpwm_timer_config_t config{};
-        config.group_id = 0;
+        config.group_id = i;
         config.clk_src = MCPWM_TIMER_CLK_SRC_DEFAULT;
         config.resolution_hz = 80000000;
         config.period_ticks = PERIOD;
@@ -947,10 +764,10 @@ namespace pwm
         config.intr_priority = 3;
         ESP_ERROR_CHECK(mcpwm_new_timer(&config, &timer));
 
-        for(uint32_t op = 0; op < 3; ++op)
+        for(uint32_t op = 0; op < 2; ++op)
         {
             mcpwm_operator_config_t op_config{};
-            op_config.group_id = 0;
+            op_config.group_id = i;
             op_config.intr_priority = 3;
             ESP_ERROR_CHECK(mcpwm_new_operator(&op_config, &operators[op]));
             ESP_ERROR_CHECK(mcpwm_operator_connect_timer(operators[op], timer));
@@ -958,78 +775,69 @@ namespace pwm
             for(uint32_t j = 0; j < 2; ++j)
             {
                 const uint32_t index = 2U * op + j;
+                if(index==3)break;
+                mcpwm_cmpr_handle_t comparator;
                 mcpwm_comparator_config_t cmp{};
                 cmp.flags.update_cmp_on_tez = true;
-                ESP_ERROR_CHECK(mcpwm_new_comparator(operators[op], &cmp, &comparators[index]));
-                ESP_ERROR_CHECK(mcpwm_comparator_set_compare_value(comparators[index], NEUTRAL));
+                ESP_ERROR_CHECK(mcpwm_new_comparator(operators[op], &cmp, &comparator));
+                ESP_ERROR_CHECK(mcpwm_comparator_set_compare_value(comparator, NEUTRAL));
 
                 mcpwm_generator_config_t gen{};
-                gen.gen_gpio_num = PINS[index];
-                ESP_ERROR_CHECK(mcpwm_new_generator(operators[op], &gen, &generators[index]));
-                ESP_ERROR_CHECK(mcpwm_generator_set_force_level(generators[index], 0, true));
+                gen.gen_gpio_num = PINS[3*i+index];
+                ESP_ERROR_CHECK(mcpwm_new_generator(operators[op], &gen, &d.generators[index]));
+                ESP_ERROR_CHECK(mcpwm_generator_set_force_level(d.generators[index], 0, true));
                 ESP_ERROR_CHECK(mcpwm_generator_set_action_on_timer_event(
-                    generators[index],
+                    d.generators[index],
                     MCPWM_GEN_TIMER_EVENT_ACTION(
                         MCPWM_TIMER_DIRECTION_UP, MCPWM_TIMER_EVENT_EMPTY,
                         MCPWM_GEN_ACTION_HIGH)));
                 ESP_ERROR_CHECK(mcpwm_generator_set_action_on_compare_event(
-                    generators[index],
+                    d.generators[index],
                     MCPWM_GEN_COMPARE_EVENT_ACTION(
-                        MCPWM_TIMER_DIRECTION_UP, comparators[index],
+                        MCPWM_TIMER_DIRECTION_UP, comparator,
                         MCPWM_GEN_ACTION_LOW)));
                 ESP_ERROR_CHECK(mcpwm_generator_set_action_on_compare_event(
-                    generators[index],
+                    d.generators[index],
                     MCPWM_GEN_COMPARE_EVENT_ACTION(
-                        MCPWM_TIMER_DIRECTION_DOWN, comparators[index],
+                        MCPWM_TIMER_DIRECTION_DOWN, comparator,
                         MCPWM_GEN_ACTION_HIGH)));
             }
         }
 
-        ESP_ERROR_CHECK(mcpwm_new_timer(&config, &commit_timer));
         mcpwm_timer_sync_src_config_t sync_config{};
         sync_config.timer_event = MCPWM_TIMER_EVENT_EMPTY;
         ESP_ERROR_CHECK(mcpwm_new_timer_sync_src(timer, &sync_config, &sync));
         mcpwm_timer_sync_phase_config_t phase_config{};
         phase_config.sync_src = sync;
-        phase_config.count_value = 1200;
         phase_config.direction = MCPWM_TIMER_DIRECTION_UP;
-        ESP_ERROR_CHECK(mcpwm_timer_set_phase_on_sync(commit_timer, &phase_config));
-
-        mcpwm_timer_event_callbacks_t commit_events{};
-        commit_events.on_empty = on_commit;
-        ESP_ERROR_CHECK(mcpwm_timer_register_event_callbacks(
-            commit_timer, &commit_events, nullptr));
-
         ESP_ERROR_CHECK(mcpwm_new_timer(&config, &sample_timer));
         phase_config.count_value = PEAK - NEUTRAL - SAMPLE_GUARD_TICKS;
         ESP_ERROR_CHECK(mcpwm_timer_set_phase_on_sync(sample_timer, &phase_config));
-        mcpwm_timer_event_callbacks_t sample_events{};
-        sample_events.on_full = on_sample;
-        ESP_ERROR_CHECK(mcpwm_timer_register_event_callbacks(
-            sample_timer, &sample_events, nullptr));
-
-        mcpwm_timer_event_callbacks_t pwm_events{};
-        pwm_events.on_empty = on_empty;
-        pwm_events.on_full = on_peak;
-        ESP_ERROR_CHECK(mcpwm_timer_register_event_callbacks(
-            timer, &pwm_events, nullptr));
-
-        ESP_ERROR_CHECK(mcpwm_timer_enable(commit_timer));
         ESP_ERROR_CHECK(mcpwm_timer_enable(sample_timer));
         ESP_ERROR_CHECK(mcpwm_timer_enable(timer));
+        ESP_ERROR_CHECK(esp_intr_alloc(i?ETS_PWM1_INTR_SOURCE:ETS_PWM0_INTR_SOURCE,
+            ESP_INTR_FLAG_LEVEL3|ESP_INTR_FLAG_IRAM,interrupt,(void*)i,nullptr));
+        }
     }
 
-    /**
-     * @brief 启动 PWM 和同步采样定时器，但不释放 PWM 强制低电平
-     */
     void start_timers()
     {
-        ESP_ERROR_CHECK(mcpwm_timer_start_stop(
-            commit_timer, MCPWM_TIMER_START_NO_STOP));
-        ESP_ERROR_CHECK(mcpwm_timer_start_stop(
-            sample_timer, MCPWM_TIMER_START_NO_STOP));
-        ESP_ERROR_CHECK(mcpwm_timer_start_stop(
-            timer, MCPWM_TIMER_START_NO_STOP));
+        for(auto &d:drive) {
+            ESP_ERROR_CHECK(mcpwm_timer_start_stop(d.sample_timer,MCPWM_TIMER_START_NO_STOP));
+            ESP_ERROR_CHECK(mcpwm_timer_start_stop(d.timer,MCPWM_TIMER_START_NO_STOP));
+        }
+        // 两组共享 PLL 时基，仅在强制低电平期间按主计数器重装右轮。
+        auto level=portSET_INTERRUPT_MASK_FROM_ISR();
+        unsigned pos=(phase(0)+4000+24)%PERIOD;
+        mcpwm_ll_timer_set_sync_phase_direction(&MCPWM1,0,pos<PEAK?MCPWM_TIMER_DIRECTION_UP:MCPWM_TIMER_DIRECTION_DOWN);
+        mcpwm_ll_timer_set_sync_phase_value(&MCPWM1,0,pos<PEAK?pos:PERIOD-pos);
+        mcpwm_ll_timer_trigger_soft_sync(&MCPWM1,0);
+        portCLEAR_INTERRUPT_MASK_FROM_ISR(level);
+        vTaskDelay(1);
+        for(unsigned i=0;i<2;++i) {
+            mcpwm_ll_intr_clear_status(unit(i),ZERO|SAMPLE);
+            mcpwm_ll_intr_enable(unit(i),ZERO|SAMPLE,true);
+        }
     }
 }
 
@@ -1161,6 +969,16 @@ namespace foc
                 *duty[i] = count < 320 ? 320 : (count > 3680 ? 3680 : count);
             }
 
+            if(pwm::mode&1) {
+                const int high_ab=out.duty_a>out.duty_b?out.duty_a:out.duty_b;
+                const int low_ab=out.duty_a<out.duty_b?out.duty_a:out.duty_b;
+                const int room=(low_ab<int(out.duty_c)?low_ab:int(out.duty_c))-320;
+                const int need=high_ab-2320;
+                if(need>0) {
+                    const auto shift=need<room?need:room;
+                    out.duty_a-=shift;out.duty_b-=shift;out.duty_c-=shift;
+                }
+            }
             return out;
         }
     }
@@ -1804,6 +1622,7 @@ namespace motor
             foc::init();
     
             const bool ok = sensor::init();
+            if(ok)pwm::start_timers();
             __atomic_store_n(&sensor_ok, ok ? 1U : 0U, __ATOMIC_RELEASE);
             __atomic_store_n(&task_ready, 1U, __ATOMIC_RELEASE);
 
@@ -1986,7 +1805,6 @@ namespace motor
             return false;
         }
 
-        pwm::start_timers();
         __atomic_store_n(&initialized, 1U, __ATOMIC_RELEASE);
         return true;
     }

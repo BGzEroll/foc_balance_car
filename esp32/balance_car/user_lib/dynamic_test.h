@@ -14,7 +14,7 @@ inline unsigned quantile(const timing::Histogram &s, float fraction) {
 inline void timing_report() {
     __atomic_store_n(&timing::enabled,0U,__ATOMIC_RELEASE);
     vTaskDelay(pdMS_TO_TICKS(2));
-    const char *names[]={"xfer_l","xfer_r","gap_l","gap_r","age_l","age_r","sample_to_compute_l","sample_to_compute_r","compute_l","compute_r","sample_to_latch_l","sample_to_latch_r","imu_jitter","imu_to_control","attitude","lqi","adc10_l","adc10_r","skew10_l","skew10_r","irq10_l","irq10_r","phase_l","phase_r","post_l","post_r","publish_l","publish_r","write10","margin"};
+    const char *names[]={"xfer_l","xfer_r","gap_l","gap_r","age_l","age_r","sample_to_compute_l","sample_to_compute_r","compute_l","compute_r","sample_to_latch_l","sample_to_latch_r","imu_jitter","imu_to_control","attitude","lqi","adc10_l","adc10_r","skew10_l","skew10_r","irq10_l","irq10_r","phase_l","phase_r","post_l","post_r","publish_l","publish_r","write10","margin","offset"};
     for(unsigned i=0;i<timing::COUNT;++i) {
         const auto &s=timing::stats[i];
         unsigned w=timing::width(i);
