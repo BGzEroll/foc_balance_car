@@ -18,7 +18,7 @@ inline Signal sig[2]{};
 inline float gyro=0, acc=0, angle=0, max_pitch=0;
 inline unsigned imu_samples=0, begins, duration;
 inline uint64_t isr_cycles=0, foc_cycles=0, poll_cycles=0;
-inline unsigned loops=0, shifts=0, deadline=0;
+inline unsigned loops=0, overwritten[2]{}, deadline=0;
 inline unsigned encoder_changes[2],sample_gap[2],max_gap[2];
 inline unsigned min_margin=8000;
 inline float pitch_sum=0,gyro_sum=0,acc_sum=0;
@@ -27,9 +27,9 @@ inline Point points[2][300];
 inline unsigned captured[2],step;
 
 #ifdef FOC_BENCH
-inline unsigned prediction=1;
+inline unsigned prediction=1, floor_ticks=2080;
 #else
-constexpr unsigned prediction=1;
+constexpr unsigned prediction=1, floor_ticks=2080;
 #endif
 inline unsigned adc_core=99,i2c_core[2]={99,99};
 inline unsigned width(unsigned m) {return m>=ADC_L || (m>=WAIT_L && m<=EXEC_R) ? 1:4;}

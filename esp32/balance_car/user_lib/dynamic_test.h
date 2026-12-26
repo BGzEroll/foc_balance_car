@@ -27,6 +27,7 @@ inline void timing_report() {
 inline void counters() {
     using namespace timing;
     printf("RT %u %llu %u %llu %llu\n",duration,isr_cycles,loops,foc_cycles,poll_cycles);
+    printf("PHASE %u %u %u\n",floor_ticks,overwritten[0],overwritten[1]);
     printf("TRACE %u %u %u %u %u %u %.7g %.7g %.7g\n",deadline,min_margin,encoder_changes[0],encoder_changes[1],
         max_gap[0],max_gap[1],gyro_sum,acc_sum,pitch_sum);
     printf("SENSE %u %.7g %.7g %.7g %.7g\n",imu_samples,gyro,acc,angle,max_pitch);
@@ -41,6 +42,11 @@ inline void counters() {
 }
 inline bool receive(const char *line, int64_t now, const balance::status &b) {
     unsigned mode,dec,pred;
+    if(sscanf(line,"PHASE %u",&mode)==1 && mode>=2080 && mode<=3200) {
+        timing::floor_ticks=mode;
+        printf("PHASE %u\n",mode);
+        return true;
+    }
     if(sscanf(line,"MODE %u %u %u",&dec,&mode,&pred)==3 && (dec==1||dec==2) && mode<=3 && pred<=2) {
         pwm::decimation=dec;
         pwm::mode=mode;
@@ -69,7 +75,7 @@ inline bool receive(const char *line, int64_t now, const balance::status &b) {
         for(auto &v:timing::sig)v={};
         timing::imu_samples=timing::loops=timing::isr_cycles=timing::foc_cycles=timing::poll_cycles=0;
         timing::gyro=timing::acc=timing::angle=timing::max_pitch=0;
-        timing::deadline=0;
+        timing::overwritten[0]=timing::overwritten[1]=timing::deadline=0;
         timing::min_margin=8000;
         for(int i=0;i<2;++i) timing::encoder_changes[i]=timing::max_gap[i]=timing::sample_gap[i]=0;
         timing::pitch_sum=timing::gyro_sum=timing::acc_sum=0;

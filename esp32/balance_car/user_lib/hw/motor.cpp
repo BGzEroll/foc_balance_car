@@ -533,7 +533,8 @@ namespace pwm
         int upper=(upper_a<upper_b?upper_a:upper_b)-SAMPLE_LATENCY_TICKS;
         int trigger=lower<=upper?lower:(lower+upper)/2;
         // 限制提前量，避免左右两组的 ADC 时隙相撞，2080 tick = 26 us。
-        if(trigger<2080 && upper>=2080)trigger=2080;
+        const int earliest=timing::floor_ticks;
+        if(trigger<earliest && upper>=earliest)trigger=earliest;
         mcpwm_ll_operator_set_compare_value(hw,0,0,value.duty_a);
         mcpwm_ll_operator_set_compare_value(hw,0,1,value.duty_b);
         mcpwm_ll_operator_set_compare_value(hw,1,0,value.duty_c);
@@ -557,6 +558,8 @@ namespace pwm
                 while(phase(index)>=7600) {}
                 continue;
             }
+            if(timing::enabled && drive[index].queued.sample_us!=drive[index].applied.sample_us)
+                ++timing::overwritten[index];
             write_shadow(index,value);
             const auto end=phase(index);
             portCLEAR_INTERRUPT_MASK_FROM_ISR(level);
