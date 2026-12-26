@@ -42,7 +42,7 @@ inline void counters() {
 }
 inline bool receive(const char *line, int64_t now, const balance::status &b) {
     unsigned mode,dec,pred;
-    if(sscanf(line,"PHASE %u",&mode)==1 && mode>=2080 && mode<=3200) {
+    if(sscanf(line,"PHASE %u",&mode)==1 && mode>=1360 && mode<=3200) {
         timing::floor_ticks=mode;
         printf("PHASE %u\n",mode);
         return true;

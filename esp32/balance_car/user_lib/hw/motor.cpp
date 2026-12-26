@@ -139,7 +139,7 @@ namespace adc
      * @return true 转换完成
      * @return false ADC 忙或转换超时
      */
-    inline bool IRAM_ATTR read(adc_channel_t channel, uint16_t &raw)
+    inline bool begin(adc_channel_t channel)
     {
         const uint32_t idle = esp_cpu_get_cycle_count();
 
@@ -157,7 +157,11 @@ namespace adc
                                 (1U << (SENS_SAR1_EN_PAD_S + channel));
         SENS.sar_meas1_ctrl2.val = select;
         SENS.sar_meas1_ctrl2.val = select | SENS_MEAS1_START_SAR;
-        const uint32_t start = esp_cpu_get_cycle_count();
+        return true;
+    }
+
+    inline bool finish(uint16_t &raw, uint32_t start)
+    {
         for(;;)
         {
             const uint32_t result = SENS.sar_meas1_ctrl2.val;
@@ -170,6 +174,11 @@ namespace adc
                !SENS.sar_meas1_ctrl2.meas1_done_sar)
                 return false;
         }
+    }
+
+    bool IRAM_ATTR read(adc_channel_t channel, uint16_t &raw)
+    {
+        return begin(channel) && finish(raw,esp_cpu_get_cycle_count());
     }
 
     /**
@@ -535,9 +544,10 @@ namespace pwm
         // 限制提前量，避免左右两组的 ADC 时隙相撞，2080 tick = 26 us。
         const int earliest=timing::floor_ticks;
         if(trigger<earliest && upper>=earliest)trigger=earliest;
-        mcpwm_ll_operator_set_compare_value(hw,0,0,value.duty_a);
-        mcpwm_ll_operator_set_compare_value(hw,0,1,value.duty_b);
-        mcpwm_ll_operator_set_compare_value(hw,1,0,value.duty_c);
+        // S3 的 GEN_TSTMP 仅低 16 位有效。整字写避免三次 APB 读改写。
+        hw->operators[0].timestamp[0].val=value.duty_a;
+        hw->operators[0].timestamp[1].val=value.duty_b;
+        hw->operators[1].timestamp[0].val=value.duty_c;
         mcpwm_ll_timer_set_sync_phase_value(hw,SAMPLE_TIMER_INDEX,PEAK-trigger);
         d.trigger=trigger;
         d.queued=value;
@@ -673,28 +683,30 @@ namespace pwm
         if(decimation==2 && (d.cycle&1))return;
         auto &out=d.latest;
         out.timestamp_us=now32();
+        const bool swap=reverse(d.applied);
+        out.a_start=phase(index);
+        const uint32_t cycles=esp_cpu_get_cycle_count();
+        const bool started=adc::begin(adc::CHANNEL[index*2+swap]);
+        const uint32_t first_start=esp_cpu_get_cycle_count();
+        // SAR 转换期间整理本周期占空比及母线快照，不插入可能抢占的工作。
         out.cycle=d.cycle;
         out.duty_a=d.applied.duty_a;
         out.duty_b=d.applied.duty_b;
-
-        const bool swap=reverse(d.applied);
+        out.raw_bus=__atomic_load_n(&bus_raw,__ATOMIC_ACQUIRE);
+        uint16_t a=0,b=0;
+        const bool ok_a=started && adc::finish(a,first_start);
+        const uint32_t first_done=esp_cpu_get_cycle_count();
+        const bool second_started=adc::begin(adc::CHANNEL[index*2+!swap]);
+        const uint32_t second_start=esp_cpu_get_cycle_count();
+        out.a_end=out.a_start+(first_done-cycles+CYCLES_PER_TICK-1U)/CYCLES_PER_TICK;
+        out.b_start=out.a_end;
         const bool output_enabled=enabled==3 && (mask&(1U<<index));
-        out.a_start = phase(index);
-        const uint32_t cycles = esp_cpu_get_cycle_count();
-
-        uint16_t a = 0;
-        uint16_t b = 0;
-        const bool ok_a = adc::read(adc::CHANNEL[index * 2 + swap], a);
-
-        out.a_end = out.a_start +
-            (esp_cpu_get_cycle_count() - cycles + CYCLES_PER_TICK - 1U) / CYCLES_PER_TICK;
-        out.b_start = out.a_end;
-        const bool ok_b = adc::read(adc::CHANNEL[index * 2 + !swap], b);
+        const bool ok_b=second_started && adc::finish(b,second_start);
         out.raw_a=swap?b:a;
         out.raw_b=swap?a:b;
         out.b_end = out.a_start +
             (esp_cpu_get_cycle_count() - cycles + CYCLES_PER_TICK - 1U) / CYCLES_PER_TICK;
-        out.raw_bus = __atomic_load_n(&bus_raw, __ATOMIC_ACQUIRE);
+
 
         const auto first=swap?out.duty_b:out.duty_a;
         const auto second=swap?out.duty_a:out.duty_b;
@@ -996,7 +1008,8 @@ namespace foc
                 const int low_ab=out.duty_a<out.duty_b?out.duty_a:out.duty_b;
                 const int room=(low_ab<int(out.duty_c)?low_ab:int(out.duty_c))-320;
                 // 58% 以上将三相整体平移，直到 8% 下界，不改变线电压。
-                const int need=high_ab-2320;
+                const int cap=timing::floor_ticks<2080?int(timing::floor_ticks)-pwm::SAMPLE_GUARD_TICKS:2320;
+                const int need=high_ab-cap;
                 if(need>0) {
                     const auto shift=need<room?need:room;
                     out.duty_a-=shift;out.duty_b-=shift;out.duty_c-=shift;
@@ -1681,8 +1694,9 @@ namespace motor
                 if(output.duty_a<v.min_duty)v.min_duty=output.duty_a;
                 if(output.duty_a>v.max_duty)v.max_duty=output.duty_a;
                 if(pwm::reverse(output))++v.changed;
+                const unsigned cap=timing::floor_ticks<2080?timing::floor_ticks-pwm::SAMPLE_GUARD_TICKS:2320;
                 if(output.duty_a==320 || output.duty_b==320 || output.duty_c==320 ||
-                   (pwm::mode&1 && (output.duty_a==2320||output.duty_b==2320)))++v.shift;
+                   (pwm::mode&1 && (output.duty_a==cap||output.duty_b==cap)))++v.shift;
             }
 #endif
             if(!aligning)
