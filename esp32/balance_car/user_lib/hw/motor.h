@@ -6,12 +6,6 @@
 
 namespace motor
 {
-    enum class motor_id : uint8_t
-    {
-        LEFT = 0,
-        RIGHT = 1
-    };
-
     enum class fault_code : uint32_t
     {
         NONE = 0,
@@ -96,7 +90,8 @@ namespace motor
     };
 
     bool init();
-    bool set_target_current(motor_id id, const target_current &target);
+    bool set_iq(float left_A, float right_A);
+    void release_iq();
     void emergency_stop();
     bool get_info(foc_info &snapshot);
 }

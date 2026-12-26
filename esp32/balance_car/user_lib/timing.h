@@ -7,15 +7,26 @@ namespace timing {
 enum Metric { XFER_L, XFER_R, GAP_L, GAP_R, AGE_L, AGE_R,
               WAIT_L, WAIT_R, EXEC_L, EXEC_R, LATCH_L, LATCH_R,
               IMU_JITTER, WAKE, ATTITUDE, CONTROL, ADC_L,ADC_R,SKEW_L,SKEW_R,IRQ_L,IRQ_R,PHASE_L,PHASE_R,
-              POST_L,POST_R,PUBLISH_L,PUBLISH_R,WRITE,MARGIN,OFFSET,COUNT };
+              POST_L,POST_R,PUBLISH_L,PUBLISH_R,WRITE,MARGIN,OFFSET,MATH,COUNT };
 struct Wheel { unsigned band[10],bad[10],streak,longest,skipped,late[4]; };
 inline Wheel wheel[2]{};
+struct Signal {
+    unsigned n, changed, shift, max_duty, min_duty=4000;
+    float id2,err2,iq2,iq_sum,peak,velocity;
+};
+inline Signal sig[2]{};
+inline float gyro=0, acc=0, angle=0, max_pitch=0;
+inline unsigned imu_samples=0, begins, duration;
+inline unsigned isr_cycles=0,loops=0, foc_cycles=0, poll_cycles=0;
+inline unsigned adc_mode=0;
+
+inline unsigned prediction=1;
 inline unsigned adc_core=99,i2c_core[2]={99,99};
 inline unsigned width(unsigned m) {return m>=ADC_L || (m>=WAIT_L && m<=EXEC_R) ? 1:4;}
 struct Histogram { uint32_t n=0, sum=0, maximum=0, bins[256]={}; };
 inline Histogram stats[COUNT];
 inline uint32_t enabled=0;
-inline void IRAM_ATTR record(unsigned metric, uint32_t us) {
+inline void __attribute__((always_inline)) record(unsigned metric, uint32_t us) {
     if (!__atomic_load_n(&enabled, __ATOMIC_RELAXED)) return;
     auto &s=stats[metric]; ++s.n; s.sum+=us;
     if (us>s.maximum) s.maximum=us;

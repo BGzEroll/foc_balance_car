@@ -24,3 +24,13 @@ idf_component_register(
         esp_timer
         esp_adc
 )
+
+option(FOC_BENCH "台架激励与时序采集" OFF)
+option(DIRECT_IQ "直接双轮电流命令，替代 LQI" OFF)
+if(FOC_BENCH)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE FOC_BENCH)
+endif()
+if(DIRECT_IQ OR FOC_BENCH)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE DIRECT_IQ)
+    target_sources(${COMPONENT_LIB} PRIVATE "../user_lib/servo.cpp")
+endif()

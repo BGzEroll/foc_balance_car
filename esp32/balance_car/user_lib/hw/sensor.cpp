@@ -1015,7 +1015,10 @@ namespace mpu6050
         sys_time::delay_ms(10);
 
         // DLPF_CFG = 2，加速度带宽 94 Hz，陀螺仪带宽 98 Hz
-        i2c::write_right_sync(REG_CONFIG, 0x02);
+#ifndef IMU_DLPF
+#define IMU_DLPF 2
+#endif
+        i2c::write_right_sync(REG_CONFIG, IMU_DLPF);
 
         // 1000 / (1 + 0) = 1000 Hz
         i2c::write_right_sync(REG_SMPLRT_DIV, 0x00);
@@ -1253,7 +1256,7 @@ namespace sensor
 {
     namespace
     {
-        constexpr uint64_t MPU_PERIOD_US = 5000;
+        constexpr uint64_t MPU_PERIOD_US = imu_period_us;
         constexpr uint64_t I2C_TIMEOUT_US = 2000;
 
         portMUX_TYPE package_lock = portMUX_INITIALIZER_UNLOCKED;

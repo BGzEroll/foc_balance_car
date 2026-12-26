@@ -2,6 +2,7 @@
 #include <math.h>
 #include <cstdio>
 #include <cstdint>
+namespace foc {void probe_wave(float,float&,float&);}
 namespace current_probe {
 constexpr unsigned frequencies[]={25,100,200,300,370,400,440,500,650};
 constexpr unsigned tones=sizeof(frequencies)/sizeof(frequencies[0]);
@@ -26,8 +27,7 @@ inline float sample(unsigned motor,unsigned now,float raw_d,float raw_q) {
     unsigned elapsed=now-began,tone=elapsed/500000U;
     if(tone>=tones) return 0;
     unsigned local=elapsed%500000U;
-    float phase=6.28318530718f*frequencies[tone]*(local*1.e-6f);
-    float sn=sinf(phase),cs=cosf(phase);
+    float sn,cs; foc::probe_wave(frequencies[tone]*(local*1.e-6f),sn,cs);
     if(local>=80000) {
         sample_slot[motor]=tone;sample_sin[motor]=sn;sample_cos[motor]=cs;
         auto &f=fits[motor][tone];float y=axis==0?raw_d:raw_q;

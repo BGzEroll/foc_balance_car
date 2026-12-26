@@ -1,4 +1,5 @@
 #include "gamepad.h"
+#include "motor.h"
 #include "controller/balance.h"
 
 #include "esp_log.h"
@@ -346,7 +347,11 @@ namespace gamepad
 
                     if(action == button_action::STOP)
                     {
+#ifdef DIRECT_IQ
+                        motor::emergency_stop();
+#else
                         balance::stop();
+#endif
                         ESP_LOGI(TAG, "LB STOP");
                     }
                     else if(action == button_action::START)

@@ -127,15 +127,7 @@ namespace balance
          */
         bool send_current(session &control, const output &command)
         {
-            bool accepted = true;
-
-            for(uint32_t i = 0; i < 2; ++i)
-            {
-                motor::target_current current{};
-                current.iq_A = FORWARD_SIGN[i] * command.current_A[i];
-                accepted = motor::set_target_current(
-                    static_cast<motor::motor_id>(i), current) && accepted;
-            }
+            const bool accepted = motor::set_iq(command.current_A[0], command.current_A[1]);
 
             if(accepted)
             {

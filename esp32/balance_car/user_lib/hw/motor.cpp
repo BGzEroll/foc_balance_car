@@ -267,8 +267,10 @@ namespace pwm
         inline mcpwm_dev_t *unit(unsigned i) { return i ? &MCPWM1 : &MCPWM0; }
         constexpr uint32_t ZERO=MCPWM_LL_EVENT_TIMER_EMPTY(0);
         constexpr uint32_t SAMPLE=MCPWM_LL_EVENT_TIMER_FULL(SAMPLE_TIMER_INDEX);
-        unsigned decimation=1;
-        unsigned mode=3;
+        }
+    unsigned decimation=1;
+    unsigned mode=3;
+    namespace {
 
         uint32_t wanted = 0;
         uint32_t enabled = 0;
@@ -539,6 +541,8 @@ namespace pwm
     // 同核直接写下一 TEZ 的影子寄存器，三相与下一周期采样计划一起发布。
     void set_command(uint32_t index, const command &value)
     {
+        // 离 TEZ 不足 5 us 时，等待锁存后再整组写入，不丢掉迟到命令。
+        while(phase(index)>=7600) {}
         const auto level=portSET_INTERRUPT_MASK_FROM_ISR();
         const auto begin=phase(index);
         if(begin<7600 && !(mcpwm_ll_intr_get_status(unit(index))&ZERO))
@@ -725,12 +729,14 @@ namespace pwm
 
     void IRAM_ATTR interrupt(void *arg)
     {
+        unsigned start=esp_cpu_get_cycle_count();
         unsigned i=uintptr_t(arg);
         auto *hw=unit(i);
         const auto status=mcpwm_ll_intr_get_status(hw);
         mcpwm_ll_intr_clear_status(hw,status);
         if(status&ZERO)on_empty(i);
         if(status&SAMPLE)on_sample(i);
+        if(timing::enabled)timing::isr_cycles+=esp_cpu_get_cycle_count()-start;
     }
 
     /**
@@ -828,7 +834,7 @@ namespace pwm
         }
         // 两组共享 PLL 时基，仅在强制低电平期间按主计数器重装右轮。
         auto level=portSET_INTERRUPT_MASK_FROM_ISR();
-        unsigned pos=(phase(0)+4000+24)%PERIOD;
+        unsigned pos=(phase(0)+4000+62)%PERIOD;
         mcpwm_ll_timer_set_sync_phase_direction(&MCPWM1,0,pos<PEAK?MCPWM_TIMER_DIRECTION_UP:MCPWM_TIMER_DIRECTION_DOWN);
         mcpwm_ll_timer_set_sync_phase_value(&MCPWM1,0,pos<PEAK?pos:PERIOD-pos);
         mcpwm_ll_timer_trigger_soft_sync(&MCPWM1,0);
@@ -983,6 +989,11 @@ namespace foc
         }
     }
 
+    void probe_wave(float turns, float &sn, float &cs)
+    {
+        sincos((turns-int(turns))*TWO_PI,sn,cs);
+    }
+
     /**
      * @brief 初始化内部 RAM 中的正弦查找表
      *
@@ -1070,13 +1081,13 @@ namespace foc
             const int32_t age = static_cast<int32_t>(
                 raw.timestamp_us - static_cast<uint32_t>(encoder.timestamp_us));
             const float predicted_angle =
-                encoder.single_turn_rad + encoder.speed_rad_s * (age * 1.0e-6f);
+                encoder.single_turn_rad + encoder.speed_rad_s * (timing::prediction ? age * 1.0e-6f : 0.f);
             theta = wrap(motors[index].direction * POLE_PAIRS * predicted_angle -
                          motors[index].zero_rad);
         }
 
         auto &state = motors[index];
-        uint32_t dt_us = 200;
+        uint32_t dt_us = 100*pwm::decimation;
         if(!aligning)
         {
             if(state.last_sample_us)
@@ -1136,12 +1147,16 @@ namespace foc
 
         if(!aligning)
         {
+            float target_d=target.id_A;
+            float target_q=target.iq_A;
+#ifdef FOC_BENCH
             const float raw_beta=(measured_a+2.0f*measured_b)*INV_SQRT3;
             const float probe=current_probe::sample(index,raw.timestamp_us,
                 measured_a*cs+raw_beta*sn,raw_beta*cs-measured_a*sn);
-            const float target_d=target.id_A+(current_probe::axis==0?probe:0);
-            float target_q = target.iq_A+(current_probe::axis==1?probe:0);
-            target_q += motors[index].direction * dob_probe::excitation(index, raw.timestamp_us);
+            target_d+=(current_probe::axis==0?probe:0);
+            target_q+=(current_probe::axis==1?probe:0);
+#endif
+#ifndef DIRECT_IQ
 
             if(target_q != 0.0f)
             {
@@ -1156,11 +1171,17 @@ namespace foc
                 }
             }
 
+#endif
+#ifdef FOC_BENCH
             current_probe::reference(index,target_d,target_q);
-            const float error_d = target_d - id;
-            const float error_q = target_q - iq;
             const pi_gains d = {D_GAINS[index].kp*current_probe::d_scale[index], D_GAINS[index].ki*current_probe::d_scale[index]};
             const pi_gains q = {Q_GAINS[index].kp*current_probe::q_scale[index], Q_GAINS[index].ki*current_probe::q_scale[index]};
+#else
+            const auto d = D_GAINS[index];
+            const auto q = Q_GAINS[index];
+#endif
+            const float error_d = target_d - id;
+            const float error_q = target_q - iq;
             const float proportional_d = d.kp * error_d;
             const float proportional_q = q.kp * error_q;
             const float candidate_d = motors[index].integral_d + d.ki * dt * error_d;
@@ -1186,6 +1207,11 @@ namespace foc
             }
         }
 
+#ifdef FOC_BENCH
+        if(!aligning && timing::prediction==2)
+            sincos(wrap(theta + motors[index].direction*POLE_PAIRS*encoder.speed_rad_s*
+                ((pwm::PERIOD-raw.a_start)/80+50*pwm::decimation)*1.e-6f),sn,cs);
+#endif
         output = modulation(vd, vq, cs, sn, bus);
         output.generation = pwm::get_generation();
         output.sample_us = raw.timestamp_us;
@@ -1250,7 +1276,7 @@ namespace motor
 
         constexpr uint32_t CONTROL_TIMEOUT_US = 20000;
 
-        uint32_t command_time_us[2] = {};
+        uint32_t command_time_us = 0;
         uint32_t command_watchdog_enabled = 0;
 
         /**
@@ -1588,6 +1614,7 @@ namespace motor
             current_info current{};
             pwm::command output{};
 
+            auto math_start=esp_cpu_get_cycle_count();
             if(!foc::update(
                 index, sample, encoder, get_target(index),
                 aligning, theta, voltage, current, output))
@@ -1597,7 +1624,24 @@ namespace motor
                 return;
             }
 
+            timing::record(timing::MATH,(esp_cpu_get_cycle_count()-math_start)/24);
             pwm::set_command(index, output);
+            if(timing::enabled && !aligning) {
+                auto &v=timing::sig[index];
+                ++v.n;
+                v.id2+=current.id_A*current.id_A;
+                v.iq2+=current.iq_A*current.iq_A;
+                v.iq_sum+=current.iq_A;
+                const auto err=current.iq_A-get_target(index).iq_A;
+                v.err2+=err*err;
+                if(fabsf(current.iq_A)>v.peak)v.peak=fabsf(current.iq_A);
+                if(fabsf(current.mechanical_speed_rad_s)>v.velocity)v.velocity=fabsf(current.mechanical_speed_rad_s);
+                if(output.duty_a<v.min_duty)v.min_duty=output.duty_a;
+                if(output.duty_a>v.max_duty)v.max_duty=output.duty_a;
+                if(pwm::reverse(output))++v.changed;
+                if(output.duty_a==320 || output.duty_b==320 || output.duty_c==320 ||
+                   (pwm::mode&1 && (output.duty_a==2320||output.duty_b==2320)))++v.shift;
+            }
             if(!aligning)
             {
                 sensor::set_motor_current(index, current.encoder_direction * current.iq_A);
@@ -1684,16 +1728,8 @@ namespace motor
                     pwm::get_fault_code() == fault_code::NONE &&
                     __atomic_load_n(&command_watchdog_enabled, __ATOMIC_ACQUIRE) != 0)
                 {
-                    const uint32_t left_us =
-                        __atomic_load_n(&command_time_us[0], __ATOMIC_ACQUIRE);
-
-                    const uint32_t right_us =
-                        __atomic_load_n(&command_time_us[1], __ATOMIC_ACQUIRE);
-
-                    if(static_cast<int32_t>(now - left_us) >
-                        static_cast<int32_t>(CONTROL_TIMEOUT_US) ||
-                        static_cast<int32_t>(now - right_us) >
-                        static_cast<int32_t>(CONTROL_TIMEOUT_US))
+                    const auto stamp=__atomic_load_n(&command_time_us,__ATOMIC_ACQUIRE);
+                    if(int32_t(now-stamp)>int32_t(CONTROL_TIMEOUT_US))
                     {
                         pwm::trip(fault_code::COMMAND_TIMEOUT);
                     }
@@ -1744,7 +1780,9 @@ namespace motor
                     const int wait=compute_start-sample.timestamp_us-(sample.b_end-sample.a_start)/80;
                     timing::record(timing::POST_L+index,wait>0?wait:0);
                     timing::record(timing::WAIT_L+index, compute_start-sample.timestamp_us);
+                    auto start=esp_cpu_get_cycle_count();
                     process_sample(index, sample, encoder);
+                    if(timing::enabled)timing::foc_cycles+=esp_cpu_get_cycle_count()-start;
                     timing::record(timing::EXEC_L+index, uint32_t(esp_timer_get_time())-compute_start);
                 }
 
@@ -1755,7 +1793,12 @@ namespace motor
                         sensor::set_motor_current(0, 0.0f);
                         sensor::set_motor_current(1, 0.0f);
                     }
+                    auto start=esp_cpu_get_cycle_count();
                     sensor::poll(notifications, !pwm::is_requested());
+                    if(timing::enabled) {
+                        ++timing::loops;
+                        timing::poll_cycles+=esp_cpu_get_cycle_count()-start;
+                    }
                 }
 
                 if(calibration.state == stage::RUN && pwm::is_running() &&
@@ -1809,55 +1852,28 @@ namespace motor
         return true;
     }
 
-    /**
-     * @brief 设置指定电机的目标 d/q 轴电流
-     *
-     * @param[in] id 电机编号
-     * @param[in] target 目标电流，单位 A
-     *
-     * @return true 已接收目标电流
-     */
-    bool set_target_current(motor_id id, const target_current &target)
+    // 车体前进方向为正。两个目标和命令时间作为同一笔更新交给控制任务。
+    bool set_iq(float left_A, float right_A)
     {
-        const uint32_t index = static_cast<uint32_t>(id);
-
-        if(index > 1 ||
-            !isfinite(target.id_A) || !isfinite(target.iq_A) ||
-            target.id_A * target.id_A + target.iq_A * target.iq_A >
-                MAX_TARGET_A * MAX_TARGET_A ||
-            !__atomic_load_n(&ready, __ATOMIC_ACQUIRE) ||
-            pwm::get_fault_code() != fault_code::NONE)
-        {
+        if(!isfinite(left_A) || !isfinite(right_A) ||
+           fabsf(left_A)>MAX_TARGET_A || fabsf(right_A)>MAX_TARGET_A ||
+           !__atomic_load_n(&ready,__ATOMIC_ACQUIRE) || pwm::get_fault_code()!=fault_code::NONE)
             return false;
-        }
-
-        const uint32_t now = now32();
-
         portENTER_CRITICAL(&info_lock);
-
-        const bool first =
-            __atomic_load_n(&command_watchdog_enabled, __ATOMIC_RELAXED) == 0;
-
-        if(first)
-        {
-            __atomic_store_n(&command_time_us[0], now, __ATOMIC_RELAXED);
-            __atomic_store_n(&command_time_us[1], now, __ATOMIC_RELAXED);
-        }
-
-        latest.target[index] = target;
-
-        __atomic_store_n(
-            &command_time_us[index], now, __ATOMIC_RELEASE);
-
-        if(first)
-        {
-            __atomic_store_n(
-                &command_watchdog_enabled, 1U, __ATOMIC_RELEASE);
-        }
-
+        latest.target[0]={0,-left_A};
+        latest.target[1]={0, right_A};
+        __atomic_store_n(&command_time_us,now32(),__ATOMIC_RELEASE);
+        __atomic_store_n(&command_watchdog_enabled,1U,__ATOMIC_RELEASE);
         portEXIT_CRITICAL(&info_lock);
-
         return true;
+    }
+
+    void release_iq()
+    {
+        portENTER_CRITICAL(&info_lock);
+        latest.target[0]=latest.target[1]={};
+        __atomic_store_n(&command_watchdog_enabled,0U,__ATOMIC_RELEASE);
+        portEXIT_CRITICAL(&info_lock);
     }
 
     /**

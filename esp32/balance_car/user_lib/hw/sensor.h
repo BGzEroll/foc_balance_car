@@ -32,6 +32,10 @@ namespace sensor
         imu_data imu;
     };
 
+#ifndef IMU_HZ
+#define IMU_HZ 200
+#endif
+    constexpr int imu_period_us = 1000000 / IMU_HZ;
     bool init();
     void use_retained_pointer(bool enabled);
     void poll(uint32_t notifications, bool allow_recovery = true);

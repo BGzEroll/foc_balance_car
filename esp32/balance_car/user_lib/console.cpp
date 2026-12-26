@@ -15,6 +15,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#ifdef FOC_BENCH
+#include "bench.h"
+#endif
 #include "dynamic_test.h"
 #include "dob_probe.h"
 
@@ -64,10 +67,13 @@ namespace console
         void receive(const char *line, trial &run, int64_t now,
                      const balance::status &b, const motor::foc_info &m)
         {
+#ifdef FOC_BENCH
+            if(bench::receive(line))return;
+#endif
             if(!strcmp(line,"RES")) {
                 constexpr auto caps=MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
                 printf("HEAP %u %u %u\n",heap_caps_get_free_size(caps),heap_caps_get_minimum_free_size(caps),heap_caps_get_largest_free_block(caps));
-                for(auto name:{"motor_control","balance_control","gamepad","nimble_host","balance_console"}) {
+                for(auto name:{"motor_control","balance_control","gamepad","nimble_host","estimate","load","balance_console"}) {
                     auto h=xTaskGetHandle(name);
                     if(h)printf("STACK %s %u\n",name,unsigned(uxTaskGetStackHighWaterMark(h)));
                 }
@@ -288,6 +294,9 @@ namespace console
 
     void init()
     {
+#ifdef FOC_BENCH
+        xTaskCreatePinnedToCore(bench::run,"load",4096,nullptr,3,&bench::task,0);
+#endif
         xTaskCreatePinnedToCore(task, "balance_console", 4096, nullptr, 2, nullptr, 0);
     }
 }

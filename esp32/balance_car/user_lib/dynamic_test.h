@@ -3,6 +3,7 @@
 #include "current_probe.h"
 #include "hw/sensor.h"
 
+namespace pwm {extern unsigned mode,decimation;}
 namespace dynamic_test {
 struct Run { int kind=-1; float amplitude=0, frequency=0, position=0, yaw=0, duration=0; int64_t began=0; bool braking=false; float origin=0, brake_speed=0; int64_t previous=0; };
 inline Run run;
@@ -13,8 +14,9 @@ inline unsigned quantile(const timing::Histogram &s, float fraction) {
 }
 inline void timing_report() {
     __atomic_store_n(&timing::enabled,0U,__ATOMIC_RELEASE);
+    timing::duration=esp_timer_get_time()-timing::begins;
     vTaskDelay(pdMS_TO_TICKS(2));
-    const char *names[]={"xfer_l","xfer_r","gap_l","gap_r","age_l","age_r","sample_to_compute_l","sample_to_compute_r","compute_l","compute_r","sample_to_latch_l","sample_to_latch_r","imu_jitter","imu_to_control","attitude","lqi","adc10_l","adc10_r","skew10_l","skew10_r","irq10_l","irq10_r","phase_l","phase_r","post_l","post_r","publish_l","publish_r","write10","margin","offset"};
+    const char *names[]={"xfer_l","xfer_r","gap_l","gap_r","age_l","age_r","sample_to_compute_l","sample_to_compute_r","compute_l","compute_r","sample_to_latch_l","sample_to_latch_r","imu_jitter","imu_to_control","attitude","lqi","adc10_l","adc10_r","skew10_l","skew10_r","irq10_l","irq10_r","phase_l","phase_r","post_l","post_r","publish_l","publish_r","write10","margin","offset","math10"};
     for(unsigned i=0;i<timing::COUNT;++i) {
         const auto &s=timing::stats[i];
         unsigned w=timing::width(i);
@@ -23,6 +25,11 @@ inline void timing_report() {
     }
 }
 inline void counters() {
+    using namespace timing;
+    printf("RT %u %u %u %u %u\n",duration,isr_cycles,loops,foc_cycles,poll_cycles);
+    printf("SENSE %u %.7g %.7g %.7g %.7g\n",imu_samples,gyro,acc,angle,max_pitch);
+    for(auto &s:sig)printf("SIG %u %.7g %.7g %.7g %.7g %.7g %.7g %u %u %u %u\n",
+        s.n,s.id2,s.err2,s.iq2,s.iq_sum,s.peak,s.velocity,s.changed,s.shift,s.min_duty,s.max_duty);
     printf("CORE adc=%u i2c=%u/%u\n",timing::adc_core,timing::i2c_core[0],timing::i2c_core[1]);
     for(const auto &w:timing::wheel) {
         printf("WHEEL skipped=%u streak=%u latch=%u/%u/%u/%u bad/total",w.skipped,w.longest,w.late[0],w.late[1],w.late[2],w.late[3]);
@@ -31,6 +38,14 @@ inline void counters() {
     }
 }
 inline bool receive(const char *line, int64_t now, const balance::status &b) {
+    unsigned mode,dec,pred;
+    if(sscanf(line,"MODE %u %u %u",&dec,&mode,&pred)==3 && (dec==1||dec==2) && mode<=3 && pred<=2) {
+        pwm::decimation=dec;
+        pwm::mode=mode;
+        timing::prediction=pred;
+        printf("MODE %u %u %u\n",dec,mode,pred);
+        return true;
+    }
     if(!strncmp(line,"PI ",3)) {
         float dl,dr,ql,qr;
         if(sscanf(line+3,"%f %f %f %f",&dl,&dr,&ql,&qr)==4 &&
@@ -49,6 +64,10 @@ inline bool receive(const char *line, int64_t now, const balance::status &b) {
         __atomic_store_n(&timing::enabled,0U,__ATOMIC_RELEASE); vTaskDelay(pdMS_TO_TICKS(2));
         for(auto &s:timing::stats) s={};
         for(auto &w:timing::wheel) w={};
+        for(auto &v:timing::sig)v={};
+        timing::imu_samples=timing::loops=timing::isr_cycles=timing::foc_cycles=timing::poll_cycles=0;
+        timing::gyro=timing::acc=timing::angle=timing::max_pitch=0;
+        timing::begins=esp_timer_get_time();
         __atomic_store_n(&timing::enabled,1U,__ATOMIC_RELEASE); puts("TIMING STARTED"); return true;
     }
     if(!strcmp(line,"TIMING END")) {timing_report(); counters(); return true;}
