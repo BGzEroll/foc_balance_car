@@ -98,7 +98,7 @@ if __name__ == "__main__":
         scores.append((loss + 2 * r[1] + 0.3 * r[2] + r[7], c))
     c = min(scores, key=lambda x: x[0])[1]
     print("chosen", c)
-    np.savetxt(Path(__file__).parent / "fit.txt", c[None], fmt="%.6g")
+    np.savetxt("fit.txt", c[None], fmt="%.6g")
     with open("calibration.csv", "w") as f:
         wr = csv.writer(f, lineterminator="\n")
         wr.writerow(["model", "task", "sample", *cols])
