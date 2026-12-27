@@ -1,0 +1,35 @@
+# 将电流环与本次使用的数学函数放入内部 RAM，减少缓存未命中造成的时延。
+[mapping:foc_current_code]
+archive: libmain.a
+entries:
+    motor (noflash)
+    sensor (noflash)
+    attitude (noflash)
+    balance (noflash)
+
+[mapping:foc_current_math]
+archive: libc.a
+entries:
+    libm_machine_xtensa_sf_sqrt (noflash)
+    libm_math_sf_cos (noflash)
+    libm_math_sf_sin (noflash)
+    libm_math_sf_rem_pio2 (noflash)
+    libm_math_kf_cos (noflash)
+    libm_math_kf_sin (noflash)
+    libm_math_kf_rem_pio2 (noflash)
+    libm_math_sf_floor (noflash)
+    libm_common_sf_scalbn (noflash)
+    libm_common_sf_fmax (noflash)
+    libm_common_sf_fmin (noflash)
+    libm_common_math_inexactf (noflash)
+
+[mapping:foc_current_sqrt]
+archive: libgcc.a
+entries:
+    _sqrtf (noflash)
+
+# IMU 完成时由实时任务调用，仅固定报警重装函数。
+[mapping:imu_wake]
+archive: libesp_driver_gptimer.a
+entries:
+    gptimer:gptimer_set_alarm_action (noflash)

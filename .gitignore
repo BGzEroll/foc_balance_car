@@ -1,35 +1,35 @@
-# Complete CAD exports are distributed as GitHub Release assets.
-/模型/导出的模型/
-
-# Local CAD automatic backups and caches.
-*.FCBak
-*.FCStd1
-*.FCStd2
-/模型/源数据与依据/整理过程自动备份/
+/firmware/build/
+/firmware/sdkconfig
+/firmware/sdkconfig.old
+/firmware/managed_components/
+/local-artifacts/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ruff_cache/
 .DS_Store
 Thumbs.db
 .vscode/
 
-# Local firmware packages and archived measurements (not repository sources).
-/local-artifacts/
-/esp32/balance_car/sdkconfig.local
-/esp32/balance_car/user_lib/wifi_credentials.h
-/esp32/balance_car/user_lib/ota_credentials.h
+# CAD 自动备份及完整导出包
+*.FCBak
+*.FCStd1
+*.FCStd2
+/mechanical/exports/
+/模型/导出的模型/
+/mechanical/reference/整理过程自动备份/
+/mechanical/images/动作演示/
+/mechanical/parameters/整理进度.txt
+/mechanical/parameters/最终工程就绪.txt
+/mechanical/parameters/CAD整理*.*
+/mechanical/parameters/*验证.json
+/mechanical/parameters/仿真网格简化.json
 
-# Generated recordings and local progress output.
-/模型/参数与图片/动作演示/
-/模型/参数与图片/整理进度.txt
-/模型/参数与图片/最终工程就绪.txt
-
-# MATLAB local preferences and generated simulation output.
-/matlab/.matlab_prefs/
-/matlab/.cache/
-/matlab/results/
+# 本机仿真生成文件
+/simulation/matlab/.matlab_prefs/
+/simulation/matlab/.cache/
+/simulation/matlab/results/
 *.asv
 slprj/
 *.slxc
-/matlab/**/*.slx.autosave
-
+*.slx.autosave
