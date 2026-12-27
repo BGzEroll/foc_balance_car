@@ -50,6 +50,8 @@ namespace low
         uint32_t seq=0,last_iq=0;
     };
     inline Record rec[2];
+    inline unsigned continuous=0,setting=0;
+    inline dob::Parameters next{};
     inline unsigned kind, stride, active=0, capacity, origin;
     inline uint8_t *memory=nullptr;
     inline unsigned encoder_side,base_seq,commands;
@@ -125,7 +127,7 @@ namespace low
         printf("BLOB %u %08lx\n",length,(unsigned long)esp_rom_crc32_le(0,p,length));
         for(unsigned i=0;i<length;++i){
             esp_rom_output_tx_one_char(p[i]);
-            if((i&511)==511)vTaskDelay(2);
+            if((i&255)==255)vTaskDelay(1);
         }
     }
     inline bool prepare(unsigned ms,unsigned every,unsigned type,unsigned side)

@@ -76,6 +76,21 @@ namespace console
 #ifdef FOC_BENCH
             if(bench::receive(line))return;
 #endif
+            if(!strcmp(line,"SYNC")) {
+                int lo=4000, hi=-4000, sum=0;
+                unsigned counts[65]={};
+                for(int i=0;i<2048;++i){
+                    int e=motor::phase_error_ticks();
+                    if(e<lo)lo=e;
+                    if(e>hi)hi=e;
+                    sum+=e;
+                    if(e>=-32 && e<=32)++counts[e+32];
+                }
+                printf("PHSTAT %d %d %d",lo,hi,sum);
+                for(unsigned i=0;i<65;++i)if(counts[i])printf(" %d=%u",int(i)-32,counts[i]);
+                puts("");
+                return;
+            }
             if(!strcmp(line,"RES")) {
                 constexpr auto caps=MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
                 printf("HEAP %u %u %u\n",heap_caps_get_free_size(caps),heap_caps_get_minimum_free_size(caps),heap_caps_get_largest_free_block(caps));

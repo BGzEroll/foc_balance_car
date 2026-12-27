@@ -192,7 +192,7 @@ namespace i2c
            hw->sr.rxfifo_cnt != ctx.length)
             return false;
         ctx.completion_time_us = sys_time::get_us_tick();
-        if(timing::enabled)
+        if(timing::measuring())
             timing::i2c_core[&ctx == &right] = xPortGetCoreID();
         if(ctx.length)
             i2c_ll_read_rxfifo(hw, ctx.rx, ctx.length);
@@ -284,7 +284,7 @@ namespace as5600
             }
             else
             {
-                if(timing::enabled && raw != encoder.last_raw)
+                if(timing::measuring() && raw != encoder.last_raw)
                     ++timing::encoder_changes[&encoder == &right];
                 int32_t delta = static_cast<int32_t>(raw) - static_cast<int32_t>(encoder.last_raw);
 
@@ -306,7 +306,7 @@ namespace as5600
                     const float dt = static_cast<float>(dt_us) * 1.0e-6f;
                     const float delta_rad = static_cast<float>(delta) * COUNT_TO_RAD;
 
-                    const bool measure=timing::enabled;
+                    const bool measure=timing::measuring();
                     unsigned start=measure?timing::task_clock():0;
                     encoder.observer.update(delta_rad, dt, encoder.acceleration_rad_s2,
                                             encoder.observer.tracking_bandwidth_rad_s());
@@ -1395,6 +1395,7 @@ namespace sensor
 
         if(i2c::complete(i2c::left))
         {
+            if(timing::measuring())timing::handled=true;
             handle_left_encoder();
             // 两条总线都完成时，对第二条延后一轮轮询，优先检查新电流。
             if(!allow_recovery)
@@ -1403,6 +1404,7 @@ namespace sensor
 
         if(i2c::complete(i2c::right))
         {
+            if(timing::measuring())timing::handled=true;
 #ifdef FOC_BENCH
             if(!i2c::right.length)
             {

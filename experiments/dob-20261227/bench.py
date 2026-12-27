@@ -28,6 +28,7 @@ class Board:
         self.elf=sha(self.build/'balance_car.elf')
         self.bin=sha(self.build/'balance_car.bin')
         self.log=(self.out/'log.txt').open('a',buffering=1)
+        self.resets=args.resets
         self.cfg=''
         self.text=[]
         self.blobs=[]
@@ -59,7 +60,20 @@ class Board:
         l=self.wait('STATUS ')
         if l.split()[3]!='0':raise RuntimeError(l)
         return l.startswith('STATUS 1 0 0')
+    def sync(self):
+        self.send('SYNC')
+        print(self.wait('PHSTAT '),flush=True)
     def boot(self):
+        for _ in range(self.resets):
+            self.s.rts=True
+            time.sleep(.14)
+            self.s.rts=False
+            print('RESET',self.bin,file=self.log)
+            self.wait('ENCODER_CONFIG 1',5)
+            time.sleep(.35)
+            self.send('OUTPUT')
+            assert 'forced_low=1' in self.wait('OUTPUT ')
+            self.sync()
         self.s.rts=True
         time.sleep(.14)
         self.s.rts=False
@@ -70,6 +84,7 @@ class Board:
             if self.status():break
         else:raise RuntimeError('not ready')
         time.sleep(.1)
+        self.sync()
         self.send('IDENT')
         self.id=self.wait('IDENT LAB1 ')
         print(self.id,flush=True)
@@ -80,6 +95,9 @@ class Board:
             self.send(row)
             self.cfg=self.wait('DOB ')
             time.sleep(.12)
+            return
+        if row=='SYNC':
+            self.sync()
             return
         if row=='OFF':
             self.send('ABORT');self.wait('END aborted')
@@ -153,6 +171,7 @@ if __name__=='__main__':
     parser.add_argument('build',type=Path)
     parser.add_argument('jobs',type=Path)
     parser.add_argument('--port')
+    parser.add_argument('--resets',type=int,default=0)
     parser.add_argument('--baud',type=int,default=1500000)
     args=parser.parse_args()
     b=Board(args)

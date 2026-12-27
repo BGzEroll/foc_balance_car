@@ -568,14 +568,14 @@ namespace pwm
             if(begin >= 7600 || (mcpwm_ll_intr_get_status(unit(index)) & ZERO))
             {
                 portCLEAR_INTERRUPT_MASK_FROM_ISR(level);
-                if(timing::enabled)
+                if(timing::measuring())
                     ++timing::deadline;
                 while(phase(index) >= 7600)
                 {
                 }
                 continue;
             }
-            if(timing::enabled && drive[index].queued.sample_us != drive[index].applied.sample_us)
+            if(timing::measuring() && drive[index].queued.sample_us != drive[index].applied.sample_us)
                 ++timing::overwritten[index];
             write_shadow(index, value);
             const auto end = phase(index);
@@ -591,7 +591,7 @@ namespace pwm
             timing::record(timing::WRITE, (end - begin + 4) / 8);
             timing::record(timing::MARGIN, (PERIOD - end) / 80);
             timing::record(timing::PUBLISH_L + index, now32() - value.sample_us);
-            if(timing::enabled && PERIOD - end < timing::min_margin)
+            if(timing::measuring() && PERIOD - end < timing::min_margin)
                 timing::min_margin = PERIOD - end;
             return;
         }
@@ -602,7 +602,7 @@ namespace pwm
         auto &d = drive[index];
         const uint32_t now = now32();
         ++d.cycle;
-        if(d.queued.sample_us && d.applied.sample_us != d.queued.sample_us && timing::enabled)
+        if(d.queued.sample_us && d.applied.sample_us != d.queued.sample_us && timing::measuring())
         {
             const auto delay = now - d.queued.sample_us - (phase(index) + 40) / 80;
             timing::record(timing::LATCH_L + index, delay);
@@ -641,10 +641,11 @@ namespace pwm
                  now - d.applied.sample_us);
         if(index)
             return;
-        if(timing::enabled && (d.cycle % 10) == 0)
+        if(timing::measuring() && (d.cycle % 10) == 0)
         {
             auto a = phase(0), b = phase(1), c = phase(0);
-            const int error=int((b+PERIOD-(a+c)/2)%PERIOD)-4000;
+            const unsigned mid=a+(c+PERIOD-a)%PERIOD/2;
+            const int error=int((b+2*PERIOD-mid)%PERIOD)-4000;
             if(error<timing::phase_min) timing::phase_min=error;
             if(error>timing::phase_max) timing::phase_max=error;
             timing::record(timing::OFFSET,error+128);
@@ -758,7 +759,7 @@ namespace pwm
             __atomic_store_n(&last_valid_sample_us[index], out.timestamp_us, __ATOMIC_RELEASE);
         }
 
-        if(timing::enabled && output_enabled)
+        if(timing::measuring() && output_enabled)
         {
             timing::adc_core = xPortGetCoreID();
             timing::record(timing::ADC_L + index, (out.b_end - out.a_start + 4) / 8);
@@ -782,7 +783,7 @@ namespace pwm
 
     void IRAM_ATTR interrupt(void *arg)
     {
-        const bool measure = timing::enabled;
+        const bool measure = timing::measuring();
         unsigned start = measure ? esp_cpu_get_cycle_count() : 0;
         unsigned i = uintptr_t(arg);
         auto *hw = unit(i);
@@ -790,8 +791,8 @@ namespace pwm
         mcpwm_ll_intr_clear_status(hw, status);
         if(status & ZERO)
             on_empty(i);
-        if(status & SAMPLE)
-            on_sample(i);
+        if(status & SAMPLE)on_sample(i);
+        if(measure && (status & SAMPLE) && (status & ZERO))++timing::merged;
         if(measure) {
             auto cycles=esp_cpu_get_cycle_count()-start;
             timing::isr_cycles+=cycles;
@@ -1223,7 +1224,11 @@ namespace foc
 #if !defined(DIRECT_IQ) || defined(FOC_BENCH)
             const float disturbance = sensor::disturbance_current(index) * motors[index].direction;
             const auto &p=dob::params;
-            const float compensation = target_q==0.f?0.f:fmaxf(-p.limit_A,fminf(p.limit_A,-p.gain*disturbance));
+            bool zero=target_q==0.f;
+#ifdef FOC_BENCH
+            if(low::continuous)zero=false;
+#endif
+            const float compensation = zero?0.f:fmaxf(-p.limit_A,fminf(p.limit_A,-p.gain*disturbance));
             target_q += compensation;
             const float q_limit_squared = MAX_TARGET_A * MAX_TARGET_A - target_d * target_d;
             if(target_q * target_q > q_limit_squared)
@@ -1681,7 +1686,7 @@ namespace motor
                                                       : dt < 12000 ? .5f
                                                       : dt < 20000 ? -.5f
                                                                    : 0.f);
-            auto math_start = timing::enabled ? esp_cpu_get_cycle_count() : 0;
+            auto math_start = timing::measuring() ? esp_cpu_get_cycle_count() : 0;
 #endif
             if(!foc::update(index, sample, encoder, target, aligning, theta, voltage, current, output))
             {
@@ -1694,7 +1699,7 @@ namespace motor
 #endif
             pwm::set_command(index, output);
 #ifdef FOC_BENCH
-            if(timing::enabled && !aligning)
+            if(timing::measuring() && !aligning)
             {
                 unsigned prev = timing::sample_gap[index];
                 if(prev && sample.timestamp_us - prev > timing::max_gap[index])
@@ -1785,6 +1790,12 @@ namespace motor
             while(true)
             {
 
+#ifdef FOC_BENCH
+                if(__atomic_load_n(&low::setting,__ATOMIC_ACQUIRE)){
+                    dob::params=low::next;
+                    __atomic_store_n(&low::setting,0U,__ATOMIC_RELEASE);
+                }
+#endif
                 const bool running = calibration.state == stage::RUN;
                 sensor::encoder_data encoders[2];
                 if(running)
@@ -1842,7 +1853,7 @@ namespace motor
                         continue;
                     }
 
-                    if(timing::enabled && running)
+                    if(timing::measuring() && running)
                         timing::wheel[index].skipped +=
                             sample.sequence - calibration.seen_sequence[index] - 1;
                     calibration.seen_sequence[index] = sample.sequence;
@@ -1897,7 +1908,7 @@ namespace motor
                         compute_start - sample.timestamp_us - (sample.b_end - sample.a_start) / 80;
                     timing::record(timing::POST_L + index, wait > 0 ? wait : 0);
                     timing::record(timing::WAIT_L + index, compute_start - sample.timestamp_us);
-                    const bool measure=timing::enabled;
+                    const bool measure=timing::measuring();
                     auto start=measure?timing::task_clock():esp_cpu_get_cycle_count();
 #endif
                     process_sample(index, sample, encoder);
@@ -1930,13 +1941,16 @@ namespace motor
                        __atomic_load_n(&pwm::drive[1].latest.sequence, __ATOMIC_ACQUIRE) !=
                            calibration.seen_sequence[1])
                         continue;
-                    const bool measure=timing::enabled;
+                    const bool measure=timing::measuring();
                     auto start=measure?timing::task_clock():0;
+                    if(measure)timing::handled=false;
                     sensor::poll(!pwm::is_requested());
                     if(measure)
                     {
                         ++timing::loops;
-                        timing::poll_cycles += timing::task_clock()-start;
+                        auto cost=timing::task_clock()-start;
+                        timing::poll_cycles+=cost;
+                        if(timing::handled)timing::active_poll+=cost;
                     }
                 }
 
@@ -2029,6 +2043,16 @@ namespace motor
     void emergency_stop()
     {
         pwm::trip(fault_code::EMERGENCY_STOP);
+    }
+
+    // 仅响应控制台查询，在同一段短临界区内用左、右、左读数消除读序偏差。
+    int phase_error_ticks()
+    {
+        const auto level=portSET_INTERRUPT_MASK_FROM_ISR();
+        const unsigned a=pwm::phase(0), b=pwm::phase(1), c=pwm::phase(0);
+        portCLEAR_INTERRUPT_MASK_FROM_ISR(level);
+        const unsigned mid=a+(c+pwm::PERIOD-a)%pwm::PERIOD/2;
+        return int((b+2*pwm::PERIOD-mid)%pwm::PERIOD)-int(pwm::PEAK);
     }
 
     // 读回两组发生器的连续强制位，仅用于串口确认关断。

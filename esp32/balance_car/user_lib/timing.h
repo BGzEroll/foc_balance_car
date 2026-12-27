@@ -57,7 +57,9 @@ namespace timing
     inline unsigned imu_samples = 0, begins, duration;
     inline uint64_t isr_cycles = 0, foc_cycles = 0, poll_cycles = 0;
     inline uint64_t adc_cycles=0, observer_cycles=0;
-    inline unsigned observer_n=0;
+    inline unsigned observer_n=0,merged=0;
+    inline uint64_t active_poll=0;
+    inline bool handled=false;
     inline int phase_min=4000,phase_max=-4000;
     // Core 1 单核计数，低 32 位模减；两次读取之间被 MCPWM 抢占则重取。
     inline uint32_t irq_clock=0;
@@ -109,6 +111,13 @@ namespace timing
 #else
     constexpr uint32_t enabled = 0;
 #endif
+    inline bool measuring(){
+#ifdef FOC_BENCH
+        return __atomic_load_n(&enabled,__ATOMIC_ACQUIRE);
+#else
+        return false;
+#endif
+    }
     inline void __attribute__((always_inline)) record(unsigned metric, uint32_t us)
     {
 #ifndef FOC_BENCH

@@ -96,6 +96,7 @@ namespace motor
     void release_iq();
     void emergency_stop();
     bool outputs_forced_low();
+    int phase_error_ticks();
     bool get_info(foc_info &snapshot);
 }
 

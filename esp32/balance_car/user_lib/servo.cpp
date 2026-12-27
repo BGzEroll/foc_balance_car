@@ -55,7 +55,7 @@ namespace servo
                     next.acceleration_g[i] = s.imu.acc[i];
                 }
 #ifdef FOC_BENCH
-                if(timing::enabled)
+                if(timing::measuring())
                 {
                     ++timing::imu_samples;
                     timing::gyro_sum += s.imu.gyro[1];

@@ -62,7 +62,7 @@ namespace bench
         const float u=phase-int(phase);
         switch(t.wave)
         {
-        case 1: return elapsed>=80000 && elapsed<180000?a:0;
+        case 13: case 1: return elapsed>=80000 && elapsed<180000?a:0;
         case 2: return u<.5f?a:-a;
         case 3: return a*(1.f-4.f*fabsf(u-.5f));
         case 4: case 5: {
@@ -143,6 +143,7 @@ namespace bench
                 __atomic_store_n(&busy,0U,__ATOMIC_RELEASE);
                 continue;
             }
+            low::continuous=t.wave==13;
             auto epoch = esp_timer_get_time(), prev = epoch;
             ESP_ERROR_CHECK(esp_timer_start_periodic(timer, period));
             while(elapsed < t.ms * 1000 && !__atomic_load_n(&cancel, __ATOMIC_ACQUIRE))
@@ -191,6 +192,7 @@ namespace bench
             }
             ESP_ERROR_CHECK(esp_timer_stop(timer));
             ulTaskNotifyTake(pdTRUE, 0);
+            low::continuous=0;
             if(t.wave==11)vTaskDelay(2);
             servo::stop();
             low::finish();
@@ -263,7 +265,9 @@ namespace bench
             dob::Parameters p;
             if(sscanf(line+4,"%f %f %f %f %f %f",&p.gain,&p.limit_A,&p.quiet_hz,&p.moving_hz,&p.transition,&p.b0)==6
                && p.gain>=0 && p.gain<1 && p.limit_A>=0 && p.b0>0 && p.transition>0) {
-                dob::params=p;
+                low::next=p;
+                __atomic_store_n(&low::setting,1U,__ATOMIC_RELEASE);
+                while(__atomic_load_n(&low::setting,__ATOMIC_ACQUIRE))vTaskDelay(1);
                 printf("DOB %.4f %.4f %.2f %.2f %.2f %.2f\n",p.gain,p.limit_A,p.quiet_hz,p.moving_hz,p.transition,p.b0);
             } else puts("REJECTED");
             return true;

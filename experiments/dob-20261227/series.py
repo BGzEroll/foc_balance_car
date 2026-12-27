@@ -55,3 +55,20 @@ def adc_checks():
     for old in (1,0):
         for mag in (.45,.47,.475,.478,.48):
             yield f'angle{old}_{int(mag*1000)} MAP {mag} {old}'
+
+def repeat():
+    sets=[(0,.35,35,55),(25,.35,35,55),(65,.24,25,65),(70,.24,30,65),(65,.2,30,65)]
+    for rep in range(2):
+        for j in ([0,3,1,2,4] if rep==0 else [2,1,4,3,0]):
+            yield config(*sets[j])
+            key=f'u{rep}{j}_'
+            sign=1-2*rep
+            yield trial(key+'v',4,.2*sign,-.2*sign,1,3200,34)
+            yield trial(key+'r',5,.6*sign,-.6*sign,1,2400,26)
+            yield trial(key+'p',6,sign,-sign,1,5400,54)
+            if not rep:
+                for code in [1,10,13]:
+                    yield trial(key+f'near{code}',code,.13,-.13,1,350,4)
+                yield trial(key+'z',0,0,0,1,920,10)
+        yield config(0)
+        yield trial(f'equal{rep}',6,1.58*sign,-1.58*sign,1,5400,54)
