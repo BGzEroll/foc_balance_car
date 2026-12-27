@@ -1,0 +1,74 @@
+{
+  "linear3/best": {
+    "dim": 22,
+    "reference": 3,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1,
+    "encoding": 3
+  },
+  "linear4/best": {
+    "dim": 22,
+    "reference": 3,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1,
+    "encoding": 4
+  },
+  "gated/best": {
+    "dim": 26,
+    "reference": 3,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1,
+    "encoding": 5
+  },
+  "trail/best": {
+    "dim": 26,
+    "reference": 3,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1,
+    "encoding": 6
+  },
+  "memory/best": {
+    "dim": 26,
+    "reference": 3,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1,
+    "encoding": 7
+  },
+  "slope/g000": {
+    "dim": 26,
+    "reference": 3,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1,
+    "encoding": 8
+  },
+  "fine/best": {
+    "dim": 26,
+    "reference": 3,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1,
+    "encoding": 8
+  },
+  "motion/g006": {
+    "dim": 28,
+    "reference": 3,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1,
+    "encoding": 12
+  },
+  "touch/g004": {
+    "dim": 28,
+    "reference": 3,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1,
+    "encoding": 13
+  }
+}
