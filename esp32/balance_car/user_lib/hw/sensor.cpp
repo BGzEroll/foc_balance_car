@@ -8,6 +8,7 @@
 #include <math.h>
 #include <cstdio>
 #include "driver/i2c_master.h"
+#include "driver/gptimer.h"
 #include "hal/i2c_ll.h"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
@@ -1180,7 +1181,14 @@ namespace sensor
 
         TaskHandle_t owner_task = nullptr;
         bool initialized = false;
-        TaskHandle_t control_task = nullptr;
+        gptimer_handle_t imu_signal = nullptr;
+
+        bool IRAM_ATTR wake_estimator(gptimer_handle_t, const gptimer_alarm_event_data_t *, void *arg)
+        {
+            BaseType_t ready = pdFALSE;
+            vTaskNotifyGiveFromISR(static_cast<TaskHandle_t>(arg), &ready);
+            return ready == pdTRUE;
+        }
 
         bool right_reading_imu = false;
         uint64_t next_imu_time_us = 0;
@@ -1220,11 +1228,12 @@ namespace sensor
             latest_package.imu = data;
             portEXIT_CRITICAL(&package_lock);
 
-            TaskHandle_t task = __atomic_load_n(&control_task, __ATOMIC_ACQUIRE);
-
-            if(task != nullptr)
+            // 跨核任务通知会持有调度锁并阻塞 Core 1 的采样中断。改在 Core 0 通知。
+            // 计数器持续上数，重装已过去的比较值 0 会立即触发单次报警。
+            if(auto signal = __atomic_load_n(&imu_signal, __ATOMIC_ACQUIRE))
             {
-                xTaskNotifyGive(task);
+                const gptimer_alarm_config_t alarm{};
+                gptimer_set_alarm_action(signal, &alarm);
             }
         }
 
@@ -1465,7 +1474,22 @@ namespace sensor
      */
     bool wait_for_imu()
     {
-        __atomic_store_n(&control_task, xTaskGetCurrentTaskHandle(), __ATOMIC_RELEASE);
+        // 唯一的等待任务固定在 Core 0，由它分配中断。
+        if(!imu_signal)
+        {
+            gptimer_handle_t timer;
+            gptimer_config_t config{};
+            config.clk_src = GPTIMER_CLK_SRC_DEFAULT;
+            config.direction = GPTIMER_COUNT_UP;
+            config.resolution_hz = 1000000;
+            ESP_ERROR_CHECK(gptimer_new_timer(&config, &timer));
+            gptimer_event_callbacks_t callbacks{};
+            callbacks.on_alarm = wake_estimator;
+            ESP_ERROR_CHECK(gptimer_register_event_callbacks(timer, &callbacks, xTaskGetCurrentTaskHandle()));
+            ESP_ERROR_CHECK(gptimer_enable(timer));
+            ESP_ERROR_CHECK(gptimer_start(timer));
+            __atomic_store_n(&imu_signal, timer, __ATOMIC_RELEASE);
+        }
 
         return ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10)) != 0;
     }

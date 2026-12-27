@@ -129,6 +129,10 @@ def regression():
         yield config(*params)
         for n,v in enumerate([.1,.5]):
             yield trial(f'vel{k}_{n}',4,-v,v,1,5000,50)
+        yield trial(f'hold{k}',2,.05,-.05,2,4000,40)
+        if k==1:yield trial('history',2,.20,-.20,2,5000,50)
+        yield f'step{k} STEP'
+        if k: yield f"sweep{k} CURRENT Q"
         yield trial(f'start{k}',6,1,-1,1,5400,54)
         yield trial(f'reverse{k}',5,-.5,.5,1.25,4800,48)
         yield trial(f'micro{k}',0,.10,-.10,4,2000,20)

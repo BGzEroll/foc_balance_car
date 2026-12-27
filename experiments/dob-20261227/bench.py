@@ -49,7 +49,7 @@ class Board:
                 if len(block)!=int(size) or zlib.crc32(block)!=int(crc,16):
                     raise ValueError((line,len(block),hex(zlib.crc32(block))))
                 self.blobs.append(block)
-            if line.startswith(('STATUS ','WHEEL ','CORE ','PHASE ','RT ','TRACE ','SENSE ','TIMING ','SIG ','DOB ','LOAD ','CAP ','IDENT ','OUTPUT ','HEAP ','STACK ','ENCODER_CONFIG ','END ','BLOB ','PHSTAT ','STATE ','CONTROL ','ADC ','CHAIN ','FAST ','CURRENT','CPU ','COST ','DIAG ','LOSS ','EPOCH ','EVAL ','SAT ','GAIN ')):
+            if line.startswith(('STATUS ','WHEEL ','CORE ','PHASE ','RT ','TRACE ','SENSE ','TIMING ','SIG ','DOB ','LOAD ','CAP ','IDENT ','OUTPUT ','HEAP ','STACK ','ENCODER_CONFIG ','END ','BLOB ','PHSTAT ','STATE ','CONTROL ','ADC ','CHAIN ','FAST ','CURRENT','CPU ','COST ','DIAG ','LOSS ','EPOCH ','EVAL ','POINT ','NATIVE','SAT ','GAIN ')):
                 print(line,file=self.log)
                 self.text.append(line)
             if line.startswith(('abort(','assert failed','Guru','REJECTED','ALLOC_FAIL','ESP_ERROR_CHECK','LOAD oom')):raise RuntimeError(line)
