@@ -1,5 +1,6 @@
 #pragma once
 #include <math.h>
+#include "dob.h"
 
 namespace motor_observer
 {
@@ -13,10 +14,9 @@ namespace motor_observer
         {
             // Quiet at rest; recover the measured dynamic response by 0.5 rad/s.
             // Continuous scheduling keeps the observer states intact at reversals.
-            constexpr float QUIET_RAD_S = 219.911486f; // 35 Hz poles
-            constexpr float MOVING_RAD_S = 345.575192f; // 55 Hz poles
-            const float moving = fminf(fabsf(speed_rad_s) / 0.5f, 1.0f);
-            return QUIET_RAD_S + (MOVING_RAD_S - QUIET_RAD_S) * moving;
+            const auto &p=dob::params;
+            const float moving = fminf(fabsf(speed_rad_s) / p.transition, 1.0f);
+            return 6.28318530718f*(p.quiet_hz+(p.moving_hz-p.quiet_hz)*moving);
         }
 
         void update(float delta_rad, float dt, float acceleration_rad_s2, float bandwidth_rad_s)

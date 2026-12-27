@@ -1,4 +1,5 @@
 #include "motor.h"
+#include "dob.h"
 #include <type_traits>
 #include "esp_private/esp_clk.h"
 #include "soc/rtc_cntl_reg.h"
@@ -32,6 +33,9 @@
 #include "soc/sens_reg.h"
 
 #include <cstdio>
+#ifdef FOC_BENCH
+#include "low.h"
+#endif
 
 namespace adc
 {
@@ -622,7 +626,10 @@ namespace pwm
         if(timing::enabled && (d.cycle % 10) == 0)
         {
             auto a = phase(0), b = phase(1), c = phase(0);
-            timing::record(timing::OFFSET, (b + PERIOD - (a + c) / 2 + PERIOD - 3872) % PERIOD);
+            const int error=int((b+PERIOD-(a+c)/2)%PERIOD)-4000;
+            if(error<timing::phase_min) timing::phase_min=error;
+            if(error>timing::phase_max) timing::phase_max=error;
+            timing::record(timing::OFFSET,error+128);
         }
         if(wanted)
         {
@@ -751,7 +758,8 @@ namespace pwm
 
     void IRAM_ATTR interrupt(void *arg)
     {
-        unsigned start = timing::enabled ? esp_cpu_get_cycle_count() : 0;
+        const bool measure = timing::enabled;
+        unsigned start = measure ? esp_cpu_get_cycle_count() : 0;
         unsigned i = uintptr_t(arg);
         auto *hw = unit(i);
         const auto status = mcpwm_ll_intr_get_status(hw);
@@ -760,8 +768,12 @@ namespace pwm
             on_empty(i);
         if(status & SAMPLE)
             on_sample(i);
-        if(timing::enabled)
-            timing::isr_cycles += esp_cpu_get_cycle_count() - start;
+        if(measure) {
+            auto cycles=esp_cpu_get_cycle_count()-start;
+            timing::isr_cycles+=cycles;
+            __atomic_store_n(&timing::irq_clock,uint32_t(timing::isr_cycles),__ATOMIC_RELAXED);
+            if(status&SAMPLE)timing::adc_cycles+=cycles;
+        }
     }
 
     /**
@@ -893,8 +905,7 @@ namespace foc
         constexpr pi_gains Q_GAINS[2] = {{0.036975f, 146.20f}, {0.03735f, 148.57f}};
         // 一阶离散低通在每路 5 kHz 更新时的 -3 dB 频率为 1.8 kHz。
         constexpr float CURRENT_FILTER_RATE = 20389.584f;
-        constexpr float DOB_GAIN = 0.25f;
-        constexpr float DOB_LIMIT_A = 0.35f;
+
         constexpr float BUS_LIMIT_RATIO = 0.48f;
         constexpr float POLE_PAIRS = 7.0f;
         constexpr uint32_t SINE_TABLE_SIZE = 512;
@@ -1185,22 +1196,20 @@ namespace foc
             target_d += (current_probe::axis == 0 ? probe : 0);
             target_q += (current_probe::axis == 1 ? probe : 0);
 #endif
-#ifndef DIRECT_IQ
-
-            if(target_q != 0.0f)
-            {
-                const float disturbance = sensor::disturbance_current(index) * motors[index].direction;
-                const float compensation = fmaxf(-DOB_LIMIT_A, fminf(DOB_LIMIT_A, -DOB_GAIN * disturbance));
-                target_q += compensation;
-                const float q_limit_squared = MAX_TARGET_A * MAX_TARGET_A - target_d * target_d;
-                if(target_q * target_q > q_limit_squared)
-                {
-                    target_q = copysignf(sqrtf(fmaxf(0.0f, q_limit_squared)), target_q);
-                }
-            }
-
+#if !defined(DIRECT_IQ) || defined(FOC_BENCH)
+            const float disturbance = sensor::disturbance_current(index) * motors[index].direction;
+            const auto &p=dob::params;
+            const float compensation = target_q==0.f?0.f:fmaxf(-p.limit_A,fminf(p.limit_A,-p.gain*disturbance));
+            target_q += compensation;
+            const float q_limit_squared = MAX_TARGET_A * MAX_TARGET_A - target_d * target_d;
+            if(target_q * target_q > q_limit_squared)
+                target_q = copysignf(sqrtf(fmaxf(0.0f, q_limit_squared)), target_q);
 #endif
 #ifdef FOC_BENCH
+            auto &trace=low::rec[index];
+            trace.dist=disturbance;
+            trace.comp=compensation;
+            trace.ref=target_q;
             current_probe::reference(index, target_d, target_q);
             const pi_gains d = {D_GAINS[index].kp * current_probe::d_scale[index],
                                 D_GAINS[index].ki * current_probe::d_scale[index]};
@@ -1247,6 +1256,12 @@ namespace foc
         output = modulation(vd, vq, cs, sn, bus);
 
         output.sample_us = raw.timestamp_us;
+#ifdef FOC_BENCH
+        if(!aligning) {
+            low::direction[index]=int(info.encoder_direction)*(index?1:-1);
+            low::sample(index,raw,encoder,info,target.iq_A,vd,vq);
+        }
+#endif
         return true;
     }
 } // namespace foc
@@ -1366,6 +1381,9 @@ namespace motor
         {
             portENTER_CRITICAL(&info_lock);
             const target_current value = latest.target[index];
+#ifdef FOC_BENCH
+            low::rec[index].seq=latest.command_sequence;
+#endif
             portEXIT_CRITICAL(&info_lock);
             return value;
         }
@@ -1688,6 +1706,9 @@ namespace motor
             if(!aligning)
             {
                 sensor::set_motor_current(index, current.encoder_direction * current.iq_A);
+#ifdef FOC_BENCH
+                low::rec[index].last_iq=sample.timestamp_us;
+#endif
             }
             publish_current(index, current);
         }
@@ -1830,12 +1851,13 @@ namespace motor
                         compute_start - sample.timestamp_us - (sample.b_end - sample.a_start) / 80;
                     timing::record(timing::POST_L + index, wait > 0 ? wait : 0);
                     timing::record(timing::WAIT_L + index, compute_start - sample.timestamp_us);
-                    auto start = esp_cpu_get_cycle_count();
+                    const bool measure=timing::enabled;
+                    auto start=measure?timing::task_clock():esp_cpu_get_cycle_count();
 #endif
                     process_sample(index, sample, encoder);
 #ifdef FOC_BENCH
-                    const unsigned cycles = esp_cpu_get_cycle_count() - start;
-                    if(timing::enabled)
+                    const unsigned cycles=(measure?timing::task_clock():esp_cpu_get_cycle_count())-start;
+                    if(measure)
                         timing::foc_cycles += cycles;
                     if(timing::profile && running)
                     {
@@ -1862,12 +1884,13 @@ namespace motor
                        __atomic_load_n(&pwm::drive[1].latest.sequence, __ATOMIC_ACQUIRE) !=
                            calibration.seen_sequence[1])
                         continue;
-                    auto start = timing::enabled ? esp_cpu_get_cycle_count() : 0;
+                    const bool measure=timing::enabled;
+                    auto start=measure?timing::task_clock():0;
                     sensor::poll(!pwm::is_requested());
-                    if(timing::enabled)
+                    if(measure)
                     {
                         ++timing::loops;
-                        timing::poll_cycles += esp_cpu_get_cycle_count() - start;
+                        timing::poll_cycles += timing::task_clock()-start;
                     }
                 }
 

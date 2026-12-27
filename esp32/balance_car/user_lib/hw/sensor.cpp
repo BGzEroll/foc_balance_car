@@ -13,6 +13,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#ifdef FOC_BENCH
+#include "low.h"
+#endif
 namespace i2c
 {
     uint32_t retained_pointer = 1;
@@ -237,7 +240,7 @@ namespace as5600
         constexpr float TWO_PI = 6.28318530717958647692f;
         constexpr float COUNT_TO_RAD = TWO_PI / static_cast<float>(RESOLUTION);
         // 以带轮台架辨识的 Kt/J 为两轮的标称值，单位 (rad/s²)/A。
-        constexpr float ACCELERATION_PER_AMP = 440.0f;
+
 
         struct state
         {
@@ -303,8 +306,14 @@ namespace as5600
                     const float dt = static_cast<float>(dt_us) * 1.0e-6f;
                     const float delta_rad = static_cast<float>(delta) * COUNT_TO_RAD;
 
+                    const bool measure=timing::enabled;
+                    unsigned start=measure?timing::task_clock():0;
                     encoder.observer.update(delta_rad, dt, encoder.acceleration_rad_s2,
                                             encoder.observer.tracking_bandwidth_rad_s());
+                    if(measure) {
+                        timing::observer_cycles+=timing::task_clock()-start;
+                        ++timing::observer_n;
+                    }
                 }
 
                 encoder.last_raw = raw;
@@ -316,6 +325,10 @@ namespace as5600
             data.single_turn_rad = static_cast<float>(raw) * COUNT_TO_RAD;
             data.angle_rad = static_cast<float>(encoder.turns) * TWO_PI + data.single_turn_rad;
             data.speed_rad_s = encoder.observer.speed_rad_s;
+#ifdef FOC_BENCH
+            low::encoder(&encoder==&right,now_us,raw,encoder.acceleration_rad_s2/dob::params.b0,
+                         data.speed_rad_s,encoder.observer.disturbance_rad_s2/dob::params.b0);
+#endif
             return data;
         }
     } // namespace
@@ -1423,13 +1436,13 @@ namespace sensor
     void set_motor_current(uint32_t index, float encoder_signed_iq_A)
     {
         auto &encoder = index == 0 ? as5600::left : as5600::right;
-        encoder.acceleration_rad_s2 = as5600::ACCELERATION_PER_AMP * encoder_signed_iq_A;
+        encoder.acceleration_rad_s2 = dob::params.b0 * encoder_signed_iq_A;
     }
 
     float disturbance_current(uint32_t index)
     {
         const auto &encoder = index == 0 ? as5600::left : as5600::right;
-        return encoder.observer.disturbance_rad_s2 * (1.0f / as5600::ACCELERATION_PER_AMP);
+        return encoder.observer.disturbance_rad_s2 * (1.0f / dob::params.b0);
     }
 
     void get_encoders(encoder_data (&encoders)[2])

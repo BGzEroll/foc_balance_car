@@ -22,6 +22,7 @@ idf_component_register(
         esp_driver_i2c
         esp_driver_mcpwm
         esp_timer
+        esp_app_format
         esp_adc
 )
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "servo.h"
+#include "low.h"
 #include "timing.h"
 #include "hw/sensor.h"
 #include "esp_cpu.h"
@@ -39,6 +40,8 @@ namespace bench
     {
         unsigned hz, us, kib, ms, mixed, mask;
         float amp, frequency;
+        unsigned wave, stride;
+        float left,right;
     };
     inline Trial trial;
     inline TaskHandle_t task;
@@ -48,6 +51,43 @@ namespace bench
         xTaskNotifyGive(task);
     }
 
+    // LAB 只生成电流请求，速度斜坡只在此实验调用方中闭合。
+    inline float stimulus(const Trial &t, unsigned i, unsigned elapsed, const servo::State &s,
+                           float start, float &goal)
+    {
+        const float a=i?t.right:t.left;
+        const float seconds=elapsed*1.e-6f;
+        const float phase=seconds*t.frequency;
+        const float u=phase-int(phase);
+        switch(t.wave)
+        {
+        case 1: return elapsed>=80000 && elapsed<180000?a:0;
+        case 2: return u<.5f?a:-a;
+        case 3: return a*(1.f-4.f*fabsf(u-.5f));
+        case 4: case 5: {
+            const float v=t.wave==4?a:(u<.5f?a:-a);
+            goal+=v/t.hz;
+            const auto &w=s.wheel[i];
+            return a==0?0:std::clamp(4.f*(goal-(w.angle_rad-start))+.14f*(v-w.speed_rad_s),-.8f,.8f);
+        }
+        case 6: { // 每档 80 ms 小阶跃，加等待段，逐档交替正负
+            constexpr float levels[]={.02f,.05f,.08f,.10f,.15f,.20f,.25f,.30f,.40f};
+            unsigned n=elapsed/300000,local=elapsed%300000;
+            return local>=60000 && local<140000?a*levels[(n/2)%9]*(n%2?-1.f:1.f):0;
+        }
+        case 7: { // 斜坡寻找突破电流，留出停止回落段
+            unsigned n=elapsed/650000,local=elapsed%650000;
+            return local>=60000 && local<310000?a*(n%2?-1.f:1.f)*(local-60000)/250000.f:0;
+        }
+        case 8: {
+            unsigned local=elapsed%300000;
+            return local<60000?0:local<160000?a:local<220000?-a:0;
+        }
+        case 9: return elapsed>=40000 && elapsed<140000?a:0;
+        case 10: return elapsed<40000?0:elapsed<160000?a:elapsed<240000?1.e-5f:0;
+        default:return a*sinf(6.28318530718f*phase);
+        }
+    }
     inline void run(void *)
     {
         esp_timer_handle_t timer;
@@ -59,6 +99,7 @@ namespace bench
         {
             ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
             const auto t = trial;
+            free(low::memory);low::memory=nullptr;
             Work w{};
             w.mixed = t.mixed;
             w.size = t.kib * 256;
@@ -86,6 +127,15 @@ namespace bench
             unsigned longest = 0, worst = 0, max_gap = 0, max_age = 0;
             float speed = 0, min_bus = 20, max_bus = 0;
             servo::State state{};
+            servo::read(state);
+            const float angles[2]={state.wheel[0].angle_rad,state.wheel[1].angle_rad};
+            float goals[2]={};
+            if(!low::prepare(t.ms,t.stride,t.wave==9?2:1,t.left==0)) {
+                puts("ALLOC_FAIL");
+                free(w.data);
+                __atomic_store_n(&busy,0U,__ATOMIC_RELEASE);
+                continue;
+            }
             auto epoch = esp_timer_get_time(), prev = epoch;
             ESP_ERROR_CHECK(esp_timer_start_periodic(timer, period));
             while(elapsed < t.ms * 1000 && !__atomic_load_n(&cancel, __ATOMIC_ACQUIRE))
@@ -101,10 +151,11 @@ namespace bench
                 const unsigned cost = esp_timer_get_time() - begin;
                 total += cost;
                 longest = std::max(longest, cost);
-                const float value = t.amp * sinf(6.28318530718f * t.frequency * (elapsed * 1.e-6f));
-                if(__atomic_load_n(&cancel, __ATOMIC_ACQUIRE) ||
-                   !servo::publish(t.mask & 1 ? value : 0.f, t.mask & 2 ? value : 0.f))
-                    break;
+                float request[2];
+                for(unsigned i=0;i<2;++i)
+                    request[i]=stimulus(t,i,elapsed,state,angles[i],goals[i]);
+                if(__atomic_load_n(&cancel,__ATOMIC_ACQUIRE) ||
+                   !servo::publish(request[0],request[1]))break;
                 const auto now = esp_timer_get_time();
                 unsigned latency = now - epoch - elapsed;
                 worst = std::max(worst, latency);
@@ -122,6 +173,7 @@ namespace bench
             ESP_ERROR_CHECK(esp_timer_stop(timer));
             ulTaskNotifyTake(pdTRUE, 0);
             servo::stop();
+            low::finish();
             const auto caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
             printf("LOAD %u %u %u %u %u %u %.3f %.2f %u %u %u %u %u %.2f %u %u %u %u %.2f %.3f %.3f %u %u "
                    "%.6g\n",
@@ -166,6 +218,39 @@ namespace bench
             puts("END step");
             return true;
         }
+        if(!strcmp(line,"FETCH") && low::memory){
+            low::fetch();
+            return true;
+        }
+        if(!strcmp(line,"IDENT")) {
+            auto *d=esp_app_get_description();
+            printf("IDENT LAB1 %s ",d->version);
+            for(auto b:d->app_elf_sha256)printf("%02x",b);
+            printf(" dir=%d,%d\n",low::direction[0],low::direction[1]);
+            return true;
+        }
+        if(!strncmp(line,"DOB ",4) && !busy) {
+            dob::Parameters p;
+            if(sscanf(line+4,"%f %f %f %f %f %f",&p.gain,&p.limit_A,&p.quiet_hz,&p.moving_hz,&p.transition,&p.b0)==6
+               && p.gain>=0 && p.gain<1 && p.limit_A>=0 && p.b0>0 && p.transition>0) {
+                dob::params=p;
+                printf("DOB %.4f %.4f %.2f %.2f %.2f %.2f\n",p.gain,p.limit_A,p.quiet_hz,p.moving_hz,p.transition,p.b0);
+            } else puts("REJECTED");
+            return true;
+        }
+        if(!strncmp(line,"LAB ",4)){
+            Trial t{};
+            servo::State state{};
+            if(!busy && sscanf(line+4,"%u %f %f %f %u %u %u %u %u %u",&t.wave,&t.left,&t.right,&t.frequency,&t.ms,&t.stride,&t.hz,&t.us,&t.kib,&t.mixed)==10 &&
+                t.hz>=100 && t.hz<=500 && t.kib && servo::read(state)){
+                t.mask=(t.left!=0)+2*(t.right!=0);t.amp=t.left;
+                trial=t;
+                __atomic_store_n(&busy,1U,__ATOMIC_RELEASE);
+                __atomic_store_n(&cancel,0U,__ATOMIC_RELEASE);
+                xTaskNotifyGive(task);
+            } else puts("REJECTED");
+            return true;
+        }
         if(strncmp(line, "LOAD ", 5))
             return false;
         Trial t{};
@@ -176,6 +261,8 @@ namespace bench
            t.hz >= 100 && t.hz <= 500 && t.us <= 10000 && t.kib && t.kib <= 256 && fabsf(t.amp) <= 6.f &&
            t.frequency > 0 && servo::read(state))
         {
+            t.left=t.mask&1?t.amp:0;
+            t.right=t.mask&2?t.amp:0;
             trial = t;
             __atomic_store_n(&busy, 1U, __ATOMIC_RELEASE);
             __atomic_store_n(&cancel, 0U, __ATOMIC_RELEASE);

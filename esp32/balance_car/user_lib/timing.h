@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include "esp_attr.h"
+#include "esp_cpu.h"
 
 // Each metric has one writer. Console stops collection before reading histograms.
 namespace timing
@@ -55,6 +56,19 @@ namespace timing
     inline float gyro = 0, acc = 0, angle = 0, max_pitch = 0;
     inline unsigned imu_samples = 0, begins, duration;
     inline uint64_t isr_cycles = 0, foc_cycles = 0, poll_cycles = 0;
+    inline uint64_t adc_cycles=0, observer_cycles=0;
+    inline unsigned observer_n=0;
+    inline int phase_min=4000,phase_max=-4000;
+    // Core 1 单核计数，低 32 位模减；两次读取之间被 MCPWM 抢占则重取。
+    inline uint32_t irq_clock=0;
+    inline unsigned task_clock(){
+        unsigned t,irq;
+        do {
+            irq=__atomic_load_n(&irq_clock,__ATOMIC_RELAXED);
+            t=esp_cpu_get_cycle_count();
+        }while(irq!=__atomic_load_n(&irq_clock,__ATOMIC_RELAXED));
+        return t-irq;
+    }
     inline unsigned loops = 0, overwritten[2]{}, deadline = 0;
     inline unsigned encoder_changes[2], sample_gap[2], max_gap[2];
     inline unsigned min_margin = 8000;
