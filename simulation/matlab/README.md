@@ -1,10 +1,10 @@
 # MATLAB 仿真工程
 
-本目录的六状态 LQR、级联 PID 和单电机 FOC 用于独立仿真。实车控制器的设计参数见 [LQI](../../control/lqi/README.md)。
+本目录的六状态 LQR、级联 PID 和单电机 FOC 用于独立仿真。实车的策略输入和控制流程见[控制说明](../../docs/policy.md)。
 
 | 目录或文件 | 用途 | 从哪里开始 |
 |---|---|---|
-| `../../control/lqr/` | 修改机械参数、Q/R、采样周期，计算六状态离散LQR增益 | 打开 `../../control/lqr/calculate_lqr.m`，修改顶部参数后点“运行” |
+| `lqr/` | 修改机械参数、Q/R、采样周期，计算六状态离散LQR增益 | 打开 `lqr/calculate_lqr.m`，修改顶部参数后点“运行” |
 | `balance/` | 原始3D模型、LQR/PID选择面板、模型构建和报告代码 | 打开 `balance/launch_balance_panel.m`，点“运行” |
 | `foc/` | ZD2808电流环、平均逆变器、电机台架及四种工况 | 打开 `foc/launch_foc_demo.m`，点“运行” |
 | `results/` | 已生成的曲线、轨迹、仿真数据和验证报告 | 七个工况见 `results/suite/` |
@@ -34,4 +34,4 @@ PID增益集中在`balance/pid_balance_parameters.m`，不需先输入Kt才能�
 
 坡道新增“明显坡道”和“坡中停车”工况，默认12°、高约12.8cm。选中后使用“坡道整定”；7～19秒在斜面中段停车，再继续驶出。参数在`balance/balance_terrain_parameters.m`，结果与对比曲线在`results/suite/slope/`。运行`run_slope_comparison`可重做两种控制器的同坡对比；它会如实保留控制失败，不把未倒地当成定位成功。
 
-进一步说明：[LQR参数计算](../../control/lqr/README.md)、[3D仿真](balance/README.md)、[面板操作](balance/演示面板使用说明.md)。
+进一步说明：[LQR参数计算](lqr/README.md)、[3D仿真](balance/README.md)、[面板操作](balance/演示面板使用说明.md)。

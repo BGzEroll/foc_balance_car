@@ -40,7 +40,7 @@ run_slope_comparison;                               % 同坡、同行程比较�
 
 扩展工程为`balance_car_3d_suite.slx`，运行`build_balance_suite`可从URDF重新生成。重建前先保存并关闭该工程，生成过程会覆盖SLX。原四状态基础工程`balance_car_3d.slx`作为基线保留。
 
-三刚体、两轮关节、完整质心与惯量来自`simulation/urdf`；控制器设计默认值来自`mechanical/parameters/机械参数.json`，现在集中列在`../../../control/lqr/calculate_lqr.m`中供编辑。外形采用原仿真STL：车身9万面、单轮组4万面；显示简化不改变显式质量和惯量。车身六自由度基座允许横滚、横移和升降。
+三刚体、两轮关节、完整质心与惯量来自`simulation/urdf`；控制器设计默认值来自`mechanical/parameters/机械参数.json`，现在集中列在`../lqr/calculate_lqr.m`中供编辑。外形采用原仿真STL：车身9万面、单轮组4万面；显示简化不改变显式质量和惯量。车身六自由度基座允许横滚、横移和升降。
 
 控制状态按顺序为：
 
@@ -50,7 +50,7 @@ run_slope_comparison;                               % 同坡、同行程比较�
 
 纵向路程由轮轴中心实际水平速度投影到车头方向后积分得到；这是路程测量，不是误差积分控制。报告同时记录世界X/Y轨迹。当前控制路程和航向指令，没有加入世界坐标航点导航或侧向位置闭环。
 
-`../../../control/lqr/calculate_lqr.m`集中管理可编辑设计参数，`solve_balance_lqr.m`根据平衡点处的前进/俯仰线性模型和差速偏航模型，精确离散化后求LQR增益。被控对象仍是完整非线性空间多体系统。
+`../lqr/calculate_lqr.m`集中管理可编辑设计参数，`solve_balance_lqr.m`根据平衡点处的前进/俯仰线性模型和差速偏航模型，精确离散化后求LQR增益。被控对象仍是完整非线性空间多体系统。
 
 ```text
 [U; V] = -K * (state-reference)
