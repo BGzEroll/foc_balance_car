@@ -189,6 +189,12 @@ s = s.replace(
                         if(!isfinite(command.current_a[0])""",
 )
 if gamepad:
+    # 只调整试驾版的摇杆满量程，保持训练及历史评价的物理单位。
+    s = s.replace("manual_speed_m_s = 0.9f;", "manual_speed_m_s = 0.6f;")
+    s = s.replace(
+        "manual_yaw_rate_rad_s = 3.1415926536f;",
+        "manual_yaw_rate_rad_s = 3.1415926536f * (2.f / 3.f);",
+    )
     # RB 每次起立都由槽位 1 独立输出，LB 后再次起立仍走相同路径。
     s = s.replace("owner=lab::unified?2:0;", "owner=2;")
 f.write_text(s)
