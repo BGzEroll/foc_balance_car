@@ -274,7 +274,7 @@ namespace balance
         {
             constexpr float MAX_SUPPORT_PITCH = 1.25f;
             constexpr float CAPTURE_PITCH = 0.21f;
-            constexpr float MAX_LIFT_CURRENT_A = 4.8f;
+            constexpr float MAX_LIFT_CURRENT_A = 3.55f;
             const float tilt = fabsf(measured.pitch_rad);
             if(!control.recovery_start_us)
             {
@@ -300,7 +300,7 @@ namespace balance
                 return {};
             }
 
-            const float ramp = fminf(1.0f, elapsed * (1.0f / 80000.0f));
+            const float ramp = fminf(1.0f, elapsed * (1.0f / 45000.0f));
             const float current = clamp(10.0f * measured.pitch_rad + 1.05f * measured.pitch_rate_rad_s,
                                         ramp * MAX_LIFT_CURRENT_A);
             const float steering = clamp(-0.5f * measured.yaw_rate_rad_s,
