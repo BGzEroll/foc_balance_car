@@ -25,7 +25,7 @@ namespace
     bool scratch_domain = false;
     struct drive
     {
-        float iq = 0, dist = 0, z1 = 0, z2 = 0, prev = 0, queue[16]{}, target = 0;
+        float iq = 0, dist = 0, z1 = 0, z2 = 0, prev = 0, queue[16]{}, target = 0, applied_comp = 0;
         // 角加速度残差经三个离散极点，输入为已经发生的机械运动与上一毫秒实际电流。
         float tick(float cmd, float omega, float theta, int i, int tick, const settings& c)
         {
@@ -50,6 +50,7 @@ namespace
                 }
                 float req = queue[(tick + 16 - delay - old) % 16];
                 target = req == 0 && !c.continuous ? 0 : req - clamp(.65f * dist, -.24f, .24f);
+                applied_comp = target - req;
                 float cap = .48f * c.voltage;
                 target = clamp(target, max(-6.f, (-cap - .00788f * omega) / .09f),
                                min(6.f, (cap - .00788f * omega) / .09f));
