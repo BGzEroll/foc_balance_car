@@ -12,6 +12,7 @@ def longest(t,cond):
 def read(file):
     with np.load(file) as z:
         m=json.loads(str(z['meta']))
+        if not m['cmd'].startswith('LAB '):return
         k,limit,q,v,transition,b=map(float,m['dob'].split()[1:])
         wave,l,r,f,ms,d,hz,load,kib,mix=map(float,m['cmd'].split()[1:])
         for wheel,amp in zip('lr',(l,r)):
@@ -19,6 +20,15 @@ def read(file):
             x=z[wheel]
             side=0 if wheel=='l' else 1
             sign=int(m['ident'].split('dir=')[1].split(',')[side])
+            if 'dt' in x.dtype.names:
+                # 小于 20 ms 的细节另用高采样短段，长段只存原码、实际编码器时刻、Iq 与请求/补偿。
+                u=x
+                x=np.zeros(len(u),dtype=[('us','i4'),('age','i2'),('raw','u2')]+[(k,'f4') for k in 'iq id req comp ref speed dist bus'.split()])
+                for k in ('raw','iq'):x[k]=u[k]
+                x['us']=np.arange(len(u))*int(d)*100+u['dt']
+                x['req']=u['req'].astype(float)*8
+                x['comp']=u['comp'].astype(float)*4
+                for k in ('ref','speed','dist','id','bus'):x[k]=np.nan
             t=x['us'].view('i4').astype(float)*1e-6
             te=t-x['age'].view('i2')*1e-6
             angle=np.unwrap(x['raw']*step)*sign
@@ -44,7 +54,7 @@ def speed(m,t,te,a,x):
     stall=local<.2*abs(cmd)
     vel=x['speed'][keep].astype(float)
     offset=np.arange(-.035,.0351,.001)
-    shift=offset[np.argmin([rms(vel-np.interp(s-i,s,v20)) for i in offset])]
+    shift=offset[np.argmin([rms(vel-np.interp(s-i,s,v20)) for i in offset])] if np.isfinite(vel[0]) else np.nan
     return dict(mean=(y[-1]-y[0])/(s[-1]-s[0]),v20=rms(v20-cmd),v50=rms(v50-cmd),v100=rms(v100-cmd),vpeak=max(abs(v20)),traj=err.std(),range=np.ptp(err),stall=stall.mean(),long=longest(s,stall),delay=shift,quantile=np.percentile(abs(v20),95))
 def pulses(m,t,te,a,x):
     # 固定时间片内以方向归一后的 0.06 rad 突破为准，另记初动与后续位移

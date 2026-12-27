@@ -96,6 +96,10 @@ class Board:
             self.cfg=self.wait('DOB ')
             time.sleep(.12)
             return
+        if row.startswith(('MODE ','PHASE ','PI ','ENCODER ')):
+            self.send(row)
+            self.wait(row.split()[0]+' ')
+            return
         if row=='SYNC':
             self.sync()
             return
@@ -153,6 +157,11 @@ class Board:
                 for i in range(2): arrays['lr'[i]]=np.frombuffer(self.blobs[i],tiny)
             elif int(cap[2])==5:arrays['win']=np.frombuffer(self.blobs[0],win).reshape(2,-1)
             elif int(cap[2])==6:arrays['adc']=np.frombuffer(self.blobs[0],'<u2').reshape(-1,5,2)
+            elif int(cap[2])==7:
+                buf=self.blobs[0]
+                arrays['hist']=np.frombuffer(buf,'u2',16384).reshape(2,2,4096)
+                arrays['total']=np.frombuffer(buf,'u4',2,32768)
+                arrays['event']=np.frombuffer(buf,np.dtype([('us','u4')]+[(k,'u2') for k in 'a b bus phase da db'.split()]+[(k,'i2') for k in 'iq id dist comp'.split()]),512,32776).reshape(2,256)
         np.savez_compressed(path,meta=json.dumps(dict(ident=self.id,bin=self.bin,cmd=cmd,dob=self.cfg,log=self.text)),**arrays)
     def run(self,path):
         for row in path.read_text().splitlines():self.trial(row)

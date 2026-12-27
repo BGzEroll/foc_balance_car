@@ -137,6 +137,8 @@ namespace bench
                 low::base_seq=info.command_sequence;
             }
             unsigned type=t.wave==9?2:t.wave==11?3:t.wave==4 && t.ms>6000?4:1;
+            if(t.wave==14)type=7;
+            low::force_b=t.wave==14 && t.frequency==2;
             if(!low::prepare(t.ms,t.stride,type,t.wave==11?t.hz:t.left==0)) {
                 puts("ALLOC_FAIL");
                 free(w.data);
@@ -196,6 +198,7 @@ namespace bench
             if(t.wave==11)vTaskDelay(2);
             servo::stop();
             low::finish();
+            low::force_b=false;
             const auto caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
             printf("LOAD %u %u %u %u %u %u %.3f %.2f %u %u %u %u %u %.2f %u %u %u %u %.2f %.3f %.3f %u %u "
                    "%.6g\n",

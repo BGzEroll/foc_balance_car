@@ -72,3 +72,76 @@ def repeat():
                 yield trial(key+'z',0,0,0,1,920,10)
         yield config(0)
         yield trial(f'equal{rep}',6,1.58*sign,-1.58*sign,1,5400,54)
+
+def checks():
+    yield config(0)
+    for n,(mode,phase,order) in enumerate([(3,1600,1),(1,1600,1),(1,1600,2),(2,1600,1),(3,1920,1),(3,1600,1)]):
+        yield f'MODE 1 {mode} 1'
+        yield f'PHASE {phase}'
+        yield trial('hist'+str(n),14,0,0,order,4200,1)
+    yield 'SYNC'
+    yield 'OFF'
+    for old in (1,0):
+        for mag in (.45,.47,.475,.478,.48):
+            yield f'angle{old}_{int(mag*1000)} MAP {mag} {old}'
+    for i in range(4):
+        yield f'angle0r{i}_480 MAP .48 0'
+
+final=(65,.24,25,65)
+arms=[(0,.35,35,55),(25,.35,35,55),final]
+def motion():
+    # 同一 PI、相反方向配对，轮换组序。单轮实测用独立电流脉冲。
+    for j in [1,2,0]:
+        yield config(*arms[j])
+        for i,amplitudes in enumerate([(.18,0),(0,-.18),(-.18,0),(0,.18)]):
+            yield trial(f'single{j}_{i}',1,*amplitudes,1,380,4)
+        yield trial(f'still{j}',0,0,0,1,3000,30)
+        yield trial(f'micro{j}',2,.04,-.04,8,1800,18)
+        yield trial(f'cross{j}',3,.22,-.22,2,2000,20)
+        yield trial(f'wave{j}',0,-.16,.16,3,2000,20)
+    for rep in range(2):
+        sign=1-2*rep
+        for n in range(7):
+            v=[.05,.1,.2,.5,1,2,5][n]
+            for j in ([2,0,1] if (rep+n)%2 else [1,0,2]):
+                yield config(*arms[j])
+                ms=[5200,5200,4800,14200,8000,4800,3500][n]
+                stride=(ms+98)//99 if ms<=6000 else 25
+                yield trial(f'v{j}_{n}_{rep}',4,sign*v,-sign*v,1,ms,stride)
+            if n==2:
+                for j in [0,2,1]:
+                    yield config(*arms[j])
+                    yield trial(f'p{j}_{rep}',6,sign,-sign,1,5400,54)
+                    yield trial(f'b{j}_{rep}',7,.5*sign,-.5*sign,1,5200,52)
+                    yield trial(f'r{j}_{rep}',5,.6*sign,-.6*sign,1,4800,48)
+    yield 'SYNC'
+
+def full():
+    yield config(*final)
+    for n,v in enumerate([.05,.1]):
+        for rep in range(2):
+            sp=v*(1-2*rep)
+            yield trial(f'round{n}_{rep}',4,sp,-sp,1,136000 if n==0 else 68500,200 if n==0 else 100)
+            yield 'SYNC'
+
+def regression():
+    for k,params in enumerate(arms):
+        yield config(*params)
+        for n,v in enumerate([.1,.5]):
+            yield trial(f'vel{k}_{n}',4,-v,v,1,5000,50)
+        yield trial(f'start{k}',6,1,-1,1,5400,54)
+        yield trial(f'reverse{k}',5,-.5,.5,1.25,4800,48)
+        yield trial(f'micro{k}',0,.10,-.10,4,2000,20)
+    yield config(0)
+    yield 'probe CURRENT Q'
+    yield 'dprobe CURRENT D'
+    for key,hz,work,l,r in [('left',200,0,.3,0),('right',200,0,0,-.3),('same',200,0,.3,.3),('other',200,3000,.3,-.3),('asym',250,1000,-.2,.35),('fast',500,0,.08,-.1),('slow',100,0,-.15,.15)]:
+        yield trial('path'+key,11,l,r,1,int(760000/hz),1,hz,work,16)
+    yield trial('hot',0,2.8,-2.8,1,2000,20)
+    yield config(*final)
+    for idx,(us,kib,mix) in enumerate([(0,1,0),(1000,16,0),(2000,16,0),(3000,16,0),(3500,16,0),(4000,16,0),(4250,16,0),(2000,64,1),(3000,128,0),(2000,128,1)]):
+        yield trial('load'+str(idx),0,.24,-.24,4,5000,0,200,us,kib,mix)
+    yield 'SYNC'
+    yield trial('endurance',0,.30,-.30,4,115000,0,200,3000,16)
+    yield 'SYNC'
+    yield 'LOSS'

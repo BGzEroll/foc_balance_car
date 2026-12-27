@@ -17,7 +17,10 @@ namespace low
     struct Window {uint32_t us;uint16_t seq,angle,a,b,plan,start,mid,end;};
     inline unsigned scan[2],scan_count=0;
     inline float magnitude;
-    inline bool raw_scan=false,old_window=false;
+    inline bool raw_scan=false,old_window=false,force_b=false;
+    // 开关运行时只统计原始码直方图，叠加记录大偏差事件，不修改任何采样。
+    struct Event {uint32_t us;uint16_t a,b,bus,phase,da,db;int16_t iq,id,dist,comp;};
+    struct Hist { uint16_t codes[2][2][4096]; unsigned total[2]; Event events[2][256]; };
     bool offline(const char *line);
     struct Frame
     {
@@ -90,6 +93,20 @@ namespace low
     inline void sample(unsigned i,const S &s,const E &e,const C &c,float request,float vd,float vq)
     {
         auto &r=rec[i];
+        if(active==7) {
+            Hist &h=*reinterpret_cast<Hist*>(memory);
+            ++h.codes[i][0][s.raw_a];
+            ++h.codes[i][1][s.raw_b];
+            const int offset=i?1880:1892;
+            ++r.seen;
+            if((abs(int(s.raw_a)-offset)>=50 || abs(int(s.raw_b)-offset)>=50)
+                && h.total[i]++<256) {
+                auto &row=h.events[i][r.n++];
+                row={s.timestamp_us-origin,uint16_t(s.raw_a),uint16_t(s.raw_b),uint16_t(s.raw_bus),uint16_t(s.a_start),
+                     uint16_t(s.duty_a),uint16_t(s.duty_b),int16_t(c.iq_A*1000),int16_t(c.id_A*1000),int16_t(r.dist*1000),int16_t(r.comp*1000)};
+            }
+            return;
+        }
         if(active==3){
             auto *p=path(r.seq);
             if(!p)return;
@@ -140,6 +157,7 @@ namespace low
         if(type==3)capacity=ms*side/1000+2;
         unsigned size=type==2?capacity*sizeof(Encoder):type==3?capacity*sizeof(Path):
                         capacity*2*(type==4?sizeof(Tiny):sizeof(Frame));
+        if(type==7)capacity=size=sizeof(Hist);
         commands=0;
         memory=static_cast<uint8_t*>(calloc(1,size));
         if(!memory)return false;
@@ -156,7 +174,7 @@ namespace low
     }
     inline void fetch(){
         printf("CAP %u %u %u %u %u %u %u %d %d\n",origin,kind,stride,rec[0].seen,rec[1].seen,rec[0].n,rec[1].n,direction[0],direction[1]);
-        if(kind==5 || kind==6) dump(memory,capacity);
+        if(kind>=5) dump(memory,capacity);
         else if(kind==3) dump(memory,commands*sizeof(Path));
         else if(kind==4)for(unsigned i=0;i<2;++i)dump(memory+i*capacity*sizeof(Tiny),rec[i].n*sizeof(Tiny));
         else if(kind==2)dump(memory,rec[encoder_side].n*sizeof(Encoder));

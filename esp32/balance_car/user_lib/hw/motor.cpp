@@ -237,6 +237,7 @@ namespace pwm
     // 按实测每相约 3.5 us 安排时隙，实际开始及结束仍逐相验窗。
     constexpr int32_t CONVERSION_TICKS = 280;
     constexpr int32_t SAMPLE_LATENCY_TICKS = 160;
+    constexpr int32_t ADVANCE_TICKS = 3540; // 44.25 us，给最窄相预留中断响应时间
     constexpr uint32_t SAMPLE_TIMEOUT_US = 1000;
     // 样本间隔上限之外，给 FOC 运算和下一次影子寄存器提交各留一个 PWM 周期。
     constexpr uint32_t PWM_COMMAND_TIMEOUT_US = SAMPLE_TIMEOUT_US + 2U * (PERIOD / 80U);
@@ -524,6 +525,9 @@ namespace pwm
     // 优先采集低侧窗口较窄的相，给第二相留出足够的下降沿余量。
     inline bool reverse(const command &cmd)
     {
+#ifdef FOC_BENCH
+        if(low::force_b)return true;
+#endif
         return (mode & 2) && cmd.duty_b > cmd.duty_a;
     }
 
@@ -543,11 +547,11 @@ namespace pwm
         const int earliest = timing::floor_ticks;
         if(trigger < earliest && upper >= earliest)
             trigger = earliest;
-        // 高占空窄相先采。峰点前半次转换约 130 tick，再减实测触发延迟约 176 tick。
+        // 高调制先发中断，等主计数器进入有效低侧窗口再发起转换。
 #ifdef FOC_BENCH
         if(!low::old_window)
 #endif
-        if(trigger>3694)trigger=3694;
+        if(trigger>ADVANCE_TICKS)trigger=ADVANCE_TICKS;
         // S3 的 GEN_TSTMP 仅低 16 位有效。整字写避免三次 APB 读改写。
         hw->operators[0].timestamp[0].val = value.duty_a;
         hw->operators[0].timestamp[1].val = value.duty_b;
@@ -712,8 +716,13 @@ namespace pwm
         if(decimation == 2 && (d.cycle & 1))
             return;
         auto &out = d.latest;
-        out.timestamp_us = now32();
         const bool swap = reverse(d.applied);
+        if(d.planned==ADVANCE_TICKS) {
+            const unsigned first=swap?d.applied.duty_b:d.applied.duty_a;
+            unsigned tick=phase(index);
+            while(tick>=ADVANCE_TICKS && tick<first+SAMPLE_GUARD_TICKS)tick=phase(index);
+        }
+        out.timestamp_us = now32();
         out.a_start = phase(index);
         const uint32_t cycles = esp_cpu_get_cycle_count();
         const bool started = adc::begin(adc::CHANNEL[index * 2 + swap]);
@@ -1863,9 +1872,9 @@ namespace motor
                         // 仅在 ABORT 后且所有输出已强制为低时访问。定时器及 ADC 仍真实运行。
                         unsigned n=low::scan[index];
                         auto &d=pwm::drive[index];
-                        if(n || d.applied.sample_us==1) {
+                        if(n || d.applied.sample_us==1001) {
                             auto &row=reinterpret_cast<low::Window*>(low::memory)[index*low::scan_count+n];
-                            row={sample.timestamp_us,uint16_t(sample.sequence),uint16_t(d.applied.sample_us),
+                            row={sample.timestamp_us,uint16_t(sample.sequence),uint16_t(n?d.applied.sample_us:1),
                                 uint16_t(sample.duty_a),uint16_t(sample.duty_b),uint16_t(d.planned),
                                 uint16_t(sample.a_start),uint16_t(sample.a_end),uint16_t(sample.b_end)};
                             ++n;
@@ -1873,7 +1882,7 @@ namespace motor
                         float sn,cs;
                         foc::probe_wave((n%720)/720.f,sn,cs);
                         auto cmd=foc::modulation(low::magnitude,0,cs,sn,1);
-                        cmd.sample_us=n%720+1;
+                        cmd.sample_us=n?n%720+1:1001;
                         pwm::set_command(index,cmd);
                         __atomic_store_n(&low::scan[index],n,__ATOMIC_RELEASE);
                     }
