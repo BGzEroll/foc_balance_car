@@ -1,0 +1,194 @@
+{
+  "candidateA/g024": {
+    "dim": 22,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "balanced/g016": {
+    "dim": 22,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "catch/g008": {
+    "dim": 22,
+    "reference": 3,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "fine1/g018": {
+    "dim": 22,
+    "reference": 3,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1,
+    "encoding": 1
+  },
+  "control/g008": {
+    "dim": 22,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "a20/g012": {
+    "dim": 20,
+    "reference": 0,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "b22/g012": {
+    "dim": 22,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "c26/g012": {
+    "dim": 26,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "instantB/g024": {
+    "dim": 22,
+    "reference": 1,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "memoryB/g024": {
+    "dim": 22,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "historyC/g024": {
+    "dim": 26,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "baux/g012": {
+    "dim": 22,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "lock/g012": {
+    "dim": 22,
+    "reference": 1,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "candidateB/g032": {
+    "dim": 22,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "rb/g015": {
+    "dim": 22,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "adjust/g005": {
+    "dim": 22,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "driveB/start": {
+    "dim": 22,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "mb15_10/start": {
+    "dim": 22,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "middle5/start": {
+    "dim": 22,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "random20_7351/g008": {
+    "dim": 20,
+    "reference": 0,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "random20_7352/g008": {
+    "dim": 20,
+    "reference": 0,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "random22_7351/g008": {
+    "dim": 22,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "random22_7352/g008": {
+    "dim": 22,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "random26_7351/g008": {
+    "dim": 26,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "random26_7352/g008": {
+    "dim": 26,
+    "reference": 2,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1
+  },
+  "fine2/g018": {
+    "dim": 22,
+    "reference": 3,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1,
+    "encoding": 2
+  },
+  "steerPPO/g016": {
+    "dim": 22,
+    "reference": 3,
+    "clear": 0,
+    "mirror": 1,
+    "direct": 1,
+    "encoding": 0
+  }
+}

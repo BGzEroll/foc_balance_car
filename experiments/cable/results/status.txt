@@ -1,0 +1,69 @@
+cable0
+1798374842.631534 -1 I (203) app_init: App version:      cable0
+1798374842.6338243 -1 I (204) app_init: ELF file SHA256:  a82d7d151...
+1798374860.6020515 -1 I (18173) balance: Motors aligned, ready
+1798375152.0668902 58294 STACK 4652 3516
+1798375152.0669355 58294 S 309443649 active=0 pitch=1.03791 speed=-0.00039 dt_max=5084 free=148016 largest=102400
+1798375145.8884883 57059 M 1 fault=0 low=0 phase=-6/2 dir=-1/1 v=8.163 req=-0.000/0.000 iq=0.014/0.001 comp=0.000/0.000
+1798375152.0683734 58294 M 0 fault=12 low=1 phase=-6/2 dir=0/0 v=8.157 req=-0.000/0.000 iq=-0.014/0.014 comp=0.000/0.000
+1798375152.068399 58294 PWM n=2191301 bad=0 skipped=0 late=0 over=0 margin=3469
+1798375152.068418 58294 PWM n=2191300 bad=0 skipped=0 late=0 over=0 margin=1046
+cableA
+1798375169.2124212 -1 I (203) app_init: App version:      cableA
+1798375169.213102 -1 I (204) app_init: ELF file SHA256:  2546ef328...
+1798375187.1839886 -1 I (18172) balance: Motors aligned, ready
+1798375594.2701974 81419 STACK 4652 3500
+1798375594.2702296 81419 S 425067881 active=0 pitch=-0.95816 speed=0.00022 dt_max=5076 free=148016 largest=102400
+1798375589.0422182 80375 M 1 fault=0 low=0 phase=-6/2 dir=-1/1 v=8.148 req=-0.000/0.000 iq=-0.002/0.005 comp=0.000/0.000
+1798375594.2702441 81419 M 0 fault=12 low=1 phase=-6/2 dir=0/0 v=8.139 req=-0.000/0.000 iq=-0.018/-0.008 comp=0.000/0.000
+1798375594.2702544 81419 PWM n=3621713 bad=0 skipped=0 late=0 over=0 margin=3470
+1798375594.2702641 81419 PWM n=3621712 bad=0 skipped=0 late=0 over=0 margin=2896
+cableB
+1798375661.9986196 -1 I (203) app_init: App version:      cableB
+1798375662.0015473 -1 I (204) app_init: ELF file SHA256:  32fb19156...
+1798375679.9675474 -1 I (18172) balance: Motors aligned, ready
+1798375959.2718055 55861 STACK 4652 3516
+1798375959.2718563 55861 S 297280614 active=0 pitch=-0.02420 speed=-0.00084 dt_max=5080 free=148016 largest=102400
+1798375951.4499004 54298 M 1 fault=0 low=0 phase=-6/2 dir=-1/1 v=8.175 req=-0.000/0.000 iq=0.010/-0.005 comp=0.000/0.000
+1798375959.272918 55861 M 0 fault=12 low=1 phase=-6/2 dir=0/0 v=8.160 req=-0.000/0.000 iq=0.011/-0.004 comp=0.000/0.000
+1798375959.2729585 55861 PWM n=2607861 bad=0 skipped=0 late=0 over=0 margin=3463
+1798375959.2729807 55861 PWM n=2607860 bad=0 skipped=0 late=0 over=0 margin=3189
+cableC
+1798375982.098247 -1 I (203) app_init: App version:      cableC
+1798375982.098878 -1 I (204) app_init: ELF file SHA256:  b00d82697...
+1798376000.0710723 -1 I (18176) balance: Motors aligned, ready
+1798376521.4932208 104288 STACK 4652 3516
+1798376521.495452 104288 S 539412549 active=0 pitch=-0.96169 speed=-0.00009 dt_max=5075 free=147952 largest=102400
+1798376505.8538952 101159 M 1 fault=0 low=0 phase=-6/7 dir=-1/1 v=8.148 req=-0.000/0.000 iq=0.002/0.007 comp=0.000/0.000
+1798376521.4954767 104288 M 0 fault=12 low=1 phase=-6/7 dir=0/0 v=8.148 req=-0.000/0.000 iq=0.016/-0.001 comp=0.000/0.000
+1798376521.495487 104288 PWM n=4414101 bad=0 skipped=0 late=0 over=0 margin=3303
+1798376521.4954963 104288 PWM n=4414100 bad=0 skipped=0 late=0 over=0 margin=3037
+cableD
+1798376537.613221 -1 I (203) app_init: App version:      cableD
+1798376537.6142058 -1 I (204) app_init: ELF file SHA256:  6655c56b1...
+1798376555.583494 -1 I (18173) balance: Motors aligned, ready
+1798376785.621936 46008 STACK 4652 3516
+1798376785.6220033 46008 S 248012640 active=0 pitch=1.06486 speed=0.00066 dt_max=5075 free=147952 largest=102400
+1798376772.8352797 43451 M 1 fault=0 low=0 phase=-6/2 dir=-1/1 v=8.202 req=-0.000/0.000 iq=0.003/0.015 comp=0.000/0.000
+1798376785.6228123 46008 M 0 fault=12 low=1 phase=-6/2 dir=0/0 v=8.208 req=-0.000/0.000 iq=-0.004/-0.019 comp=0.000/0.000
+1798376785.6228285 46008 PWM n=2184773 bad=0 skipped=0 late=0 over=0 margin=3416
+1798376785.622843 46008 PWM n=2184772 bad=0 skipped=0 late=0 over=0 margin=2984
+repeat
+1798376796.474532 -1 I (203) app_init: App version:      cableC
+1798376796.475083 -1 I (204) app_init: ELF file SHA256:  b00d82697...
+1798376814.4460788 -1 I (18174) balance: Motors aligned, ready
+1798376943.203959 25751 STACK 4652 3516
+1798376943.204002 25751 S 146729523 active=0 pitch=-0.96055 speed=-0.00019 dt_max=5074 free=147952 largest=102400
+1798376942.949831 25701 M 1 fault=0 low=0 phase=-6/2 dir=-1/1 v=8.163 req=-0.000/0.000 iq=-0.009/0.010 comp=0.000/0.000
+1798376943.2040143 25751 M 0 fault=12 low=1 phase=-6/2 dir=0/0 v=8.157 req=-0.000/0.000 iq=0.004/-0.006 comp=0.000/0.000
+1798376943.204024 25751 PWM n=1190588 bad=0 skipped=0 late=0 over=0 margin=3447
+1798376943.2040327 25751 PWM n=1190588 bad=0 skipped=0 late=0 over=0 margin=3030
+restored
+1798376953.1769314 -1 I (180) app_init: App version:      brake-pad
+1798376953.177867 -1 I (180) app_init: ELF file SHA256:  1f8ed6e0e...
+1798376971.147052 -1 I (18150) balance: Motors aligned, ready
+1798376975.8045728 931 S 22623995 active=0 pitch=-0.95899 speed=0.00015 dt_max=5065 free=134768 largest=90112
+1798376975.8060613 931 M 1 fault=0 low=0 phase=-4/0 dir=-1/1 v=8.196 req=0.000/0.000 iq=-0.020/-0.006 comp=0.000/0.000
+1798376975.8061056 931 PWM n=100645 bad=0 skipped=0 late=0 over=0 margin=3459
+1798376975.8061204 931 PWM n=100648 bad=0 skipped=0 late=0 over=0 margin=3112
+1798376975.8046193 931 PAD connected=0 neutral=0 slot=1
