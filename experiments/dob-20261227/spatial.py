@@ -35,10 +35,10 @@ def spectrum():
         if v<0 or (wheel,k,-v,signal) not in profiles:continue
         a,b=np.mean(curves,axis=0),np.mean(profiles[(wheel,k,-v,signal)],axis=0)
         common,opposite=(a+b)/2,(a-b)/2
-        if min(np.std(a),np.std(b))==0:continue
+        if min(np.std(a),np.std(b))<1.e-10:continue
         c=2*abs(np.fft.rfft(common))/len(common)
         consistency.append(dict(wheel=wheel,k=k,v=v,signal=signal,
-              repeat=np.corrcoef(curves[0],curves[-1])[0,1] if len(curves)>1 else np.nan,
+              repeat=np.corrcoef(curves[0],curves[-1])[0,1] if len(curves)>1 and min(curves[0].std(),curves[-1].std())>1.e-10 else np.nan,
               reverse=np.corrcoef(a,b)[0,1],common_rms=common.std(),peak=max(abs(common-common.mean())),
               odd_mean=opposite.mean(),odd_rms=opposite.std(),top=' '.join(map(str,np.argsort(c[1:161])[::-1][:4]+1)),
               **{f'o{j}':c[j] for j in [12,14,24,28,36,42,84]}))

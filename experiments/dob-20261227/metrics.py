@@ -24,7 +24,7 @@ def read(file):
                 # 小于 20 ms 的细节另用高采样短段，长段只存原码、实际编码器时刻、Iq 与请求/补偿。
                 u=x
                 x=np.zeros(len(u),dtype=[('us','i4'),('age','i2'),('raw','u2')]+[(k,'f4') for k in 'iq id req comp ref speed dist bus'.split()])
-                for k in ('raw','iq'):x[k]=u[k]
+                for column in ('raw','iq'):x[column]=u[column]
                 x['us']=np.arange(len(u))*int(d)*100+u['dt']
                 x['req']=u['req'].astype(float)*8
                 x['comp']=u['comp'].astype(float)*4
@@ -40,7 +40,7 @@ def common(m,t,te,a,x):
     n=len(t)
     v=x['speed'].astype(float)
     d=x['dist']*.001;c=x['comp']*.001;req=x['req']*.001;ref=x['ref']*.001;iq=x['iq']*.001
-    return dict(**m,n=n,dt=np.median(np.diff(t)),span=np.ptp(a),delta=a[-1]-a[0],v_rms=rms(v),v_peak=max(abs(v)),dist=rms(d),dist_pk=max(abs(d)),comp=rms(c),sat=np.mean(abs(c)>=m['limit']-.001),req=rms(req),iq=rms(iq),peak=max(abs(iq)),bias=iq.mean(),id=rms(x['id']*.001),err=rms(iq-ref),sum_error=max(abs(req+c-ref)),vbus_raw=x['bus'].mean(),age=np.mean(x['age'].view('i2')))
+    return dict(**m,n=n,dt=np.median(np.diff(t)),span=np.ptp(a),delta=a[-1]-a[0],v_rms=rms(v),v_peak=max(abs(v)),dist=rms(d),dist_pk=max(abs(d)),comp=rms(c),sat=np.mean(abs(c)>=m['limit']-.001),req=rms(req),iq=rms(iq),peak=max(abs(iq)),bias=iq.mean(),id=rms(x['id']*.001),err=rms(iq-ref),sum_error=max(abs(req+c-ref)),vbus_raw=x['bus'].mean(),age=np.mean(x['age'].view('i2')) if np.isfinite(d[0]) else np.nan)
 def speed(m,t,te,a,x):
     cmd=m['amp']
     start=min(.5,t[-1]*.20)
