@@ -38,5 +38,7 @@ namespace sensor
     float disturbance_current(uint8_t index);
     void get_encoders(encoder_data (&encoders)[2]);
     void wait_for_imu();
-    bool get_package(package& snapshot);
+    bool get_package(package &snapshot);
+    void reset_attitude();
+    bool update_attitude(imu_data &imu, const float wheel_angle_rad[2], bool grounded);
 } // namespace sensor
