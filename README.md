@@ -1,69 +1,73 @@
 # ZD2808 两轮平衡车
 
-ESP32-S3 实车固件、MATLAB 控制器设计与实测记录，以及 FreeCAD、ROS2、Gazebo、MuJoCo 模型和 PCB 资料。
+基于 ESP32-S3 的两轮平衡车。小车从支撑板自主起立，使用 Xbox BLE 手柄控制行驶和转向，松杆后制动并保持平衡。仓库包含固件、PCB、FreeCAD 装配、控制器设计和仿真模型。
 
-![整车模型](模型/参数与图片/档案_整车轴测图.png)
+![整车轴测图](mechanical/images/档案_整车轴测图.png)
 
-当前整车计重402.5g：车身277.1g，两侧旋转组各62.7g。惯性参数来自实测质量与FreeCAD几何分布估算，尚未通过实物惯量辨识。
+## 硬件与控制
 
-## 实车手柄控制
+| 项目 | 配置 |
+|---|---|
+| 主控 | ESP32-S3 双核 240 MHz，ESP-IDF 6.1.1 |
+| 机械 | 整车 402.5 g，轮径 65 mm，轮距 132.5364 mm |
+| 执行器 | 两台 ZD2808，各 7 对极，双相电流采样 |
+| 传感器 | 双 AS5600、MPU6050，两条 400 kHz I²C |
+| 电机控制 | 每轮 10 kHz PWM 和 FOC 电流环，两组错相约 50 µs，q 轴带宽约 500 Hz |
+| 低速补偿 | 三阶线性扩张状态观测器，固定增益 0.65，补偿上限 ±0.24 A |
+| 整车控制 | 200 Hz ESKF 与 LQI，直接输出左右轮 Iq |
 
-`main` 使用 **200 Hz LQI 平衡控制器**：六状态反馈加位置、航向误差积分，直接生成左右轮电流指令。电流环带宽保持 400 Hz，DOB 保留。当前增益、速度参考超前补偿及手柄位置参考经过 MATLAB 与实机筛选，数据、测试范围和复现步骤见 [LQI 实测精调](experiments/lqi-tune-20261206/README.md)；初版设计见 [LQI 控制器验证](experiments/lqi-20261206/README.md)。
+```mermaid
+flowchart LR
+    Pad[Xbox BLE] --> Control
+    subgraph Core0[Core 0]
+        ESKF[姿态估计] --> Control[起立与 LQI]
+    end
+    subgraph Core1[Core 1]
+        Sensors[编码器和 IMU] --> Observer[轮速和扰动估计]
+        Observer --> FOC[DOB 与双轮 FOC]
+        ADC[ADC1] --> FOC
+        FOC --> PWM[MCPWM 0 / 1]
+    end
+    Sensors --> ESKF
+    Observer --> Control
+    Control -->|左右轮 Iq| FOC
+```
 
-2026-12-06 阶段收尾：最终参数完成 19 项、488 秒验证。0.16 m/s 半幅响应由 331 ms 缩短到 200 ms，0.5/1 Hz 跟随误差降低约 57%/19%；静止保持未优于最好的重复基线，松杆峰值和 2 Hz 跟随仍有不足。完整对比保留在实验报告中。固件构建见 [ESP32 说明](esp32/README.md)，历次试验见 [实验索引](experiments/README.md)。
+## 快速使用
 
-固件自动连接已配置的 Xbox BLE 手柄（`FC:0B:58:01:99:76`）。上电完成电机对齐后，摇杆回中再按 **RB**，从支撑板起立并进入平衡；按 **LB** 停止电机输出。两键同时按以 LB 为准，长按 RB 不重复启动，运行中再按 RB 不重置控制器。
-
-左摇杆上下控制前进/后退，右摇杆左右控制转向；松杆制动并保持停车位置与航向。断连或超过 300 ms 未收到输入时按松杆处理，保持平衡。LB 是直接停机，不执行自动回中。
-
-串口 `PAD` 可查看连接、报文年龄、摇杆和按键；验证记录见 [手柄接入验证](experiments/gamepad-20261206/README.md)。
-
-DOB 按轮速连续调节 35–55 Hz 极点，保留名义加速度增益 440、补偿比例 0.25 和每轮 ±0.35 A 限幅；台架辨识、MATLAB 回放、落地静止及动态复测与参数取舍见 [DOB 优化记录](experiments/dob-20261206/README.md)。
-
-## 获取模型
-
-本仓库使用Git LFS保存FreeCAD工程和仿真网格。先安装Git LFS，再克隆：
+先安装 Git LFS，加载 ESP-IDF 6.1.1 环境。更换手柄时先修改 [board.h](firmware/main/board.h) 中的 BLE 地址。
 
 ```bash
 git lfs install
 git clone https://github.com/BGzEroll/foc_balance_car.git
 cd foc_balance_car
 git lfs pull
+idf.py -C firmware build
 ```
 
-GitHub网页上的“Download ZIP”是否包含LFS实体文件取决于仓库设置；需要原生工程与仿真网格时，建议用上述方式克隆。
+把小车放在支撑板上，给车轮和线缆留出空间。运行 `idf.py -C firmware -p /dev/ttyACM0 flash`，按实际端口替换设备名。上电后电机会自动扫角标定，约 18–20 秒后进入待机。详见[构建和使用](docs/build.md)。
 
-完整高精度STEP/STL/OBJ导出包放在 [Releases](https://github.com/BGzEroll/foc_balance_car/releases/tag/v1.0.0)，下载后在仓库根目录解压，会恢复到 `模型/导出的模型/`。这些CAD导出采用毫米单位；仿真模型采用米、千克、秒。
-
-## 文件入口
-
-MATLAB三维动力学仿真：初次使用打开 [`matlab/3D仿真/launch_balance_panel.m`](matlab/3D仿真/launch_balance_panel.m)，点击MATLAB的“运行”，用中文面板选择动作，再更新原生3D动画。控制器支持六状态LQR与级联PID；模型使用三刚体、六自由度基座和轮地接触，包含行驶、转向、外力与起伏地形；详细说明及命令入口见 [`matlab/README.md`](matlab/README.md)。
-
-| 入口 | 用途 |
+| Xbox 操作 | 动作 |
 |---|---|
-| [实车固件](esp32/README.md) | ESP-IDF 构建、烧录、控制模块和串口入口 |
-| [实验索引](experiments/README.md) | PID、手柄、DOB、LQI 各阶段报告、原始数据和复现范围 |
-| [MATLAB 仿真](matlab/README.md) | 三维动力学和动作面板；与实车验证记录分开管理 |
-| [LQR 参数计算](matlab/LQR参数计算/README.md) | 通用模型的 LQR 设计；实车 LQI 增益由实验目录的脚本生成 |
-| [FOC 电机仿真](matlab/FOC电机仿真/README.md) | 电流阶跃、转矩反向、负载及电压饱和仿真 |
-| `PCB/` | 原理图、PCB 和硬件来源资料 |
-| [模型说明](模型/README_从这里开始.md) | 工程树、坐标、质量口径、建模假设和各软件使用说明 |
-| [模型档案](模型/平衡车模型档案.xlsx) | 四视图、尺寸、称重及俯仰/偏航参数 |
-| `模型/freeCAD工程/平衡车_最终.FCStd` | 继续建模；车身与两侧旋转组分层 |
-| `模型/仿真模型/` | URDF、ROS2描述包、SDF、MuJoCo和MATLAB入口 |
-| `模型/参数与图片/` | 机械参数与验证记录 |
-| `模型/源数据与依据/整理前_R6.FCStd` | 整理前完整元件模型 |
+| 摇杆回中后按 RB | 支撑板起立并进入平衡 |
+| 左摇杆上下 | 前进、后退 |
+| 右摇杆左右 | 转向 |
+| 松杆或手柄断连 | 制动并保持平衡 |
+| 按 LB | 退出平衡，撤销驱动电流，车体回落 |
 
-已完成FreeCAD装配关系核对、STEP回读、MATLAB URDF导入、MuJoCo短时步进和Simscape Multibody三维平衡恢复验证。ROS2/Gazebo尚未实际启动；接触、驱动和传感器参数仍需按实物标定。
+## 工程入口
 
-## 文件管理
+| 目录 | 内容 |
+|---|---|
+| [firmware](firmware/) | ESP-IDF 工程，应用源码在 [main](firmware/main/) |
+| [hardware](hardware/pcb/) | 主控板、编码器板和电池板的嘉立创 EDA 专业版工程 |
+| [mechanical](mechanical/README.md) | [FreeCAD 装配](mechanical/freecad/平衡车_最终.FCStd)、[模型档案](mechanical/平衡车模型档案.xlsx)、参数和参考图 |
+| [control](control/) | [实车 LQI 复算](control/lqi/README.md)、[仿真 LQR 设计](control/lqr/README.md) |
+| [simulation](simulation/) | [MuJoCo](simulation/mujoco/)、[URDF](simulation/urdf/)、[ROS 2](simulation/ros2/)、[Gazebo](simulation/gazebo/) 和 [MATLAB / Simulink](simulation/matlab/README.md) |
+| [docs](docs/) | [硬件](docs/hardware.md) · [双核架构](docs/architecture.md) · [电机控制](docs/motor-control.md) · [平衡控制](docs/balance-control.md) · [构建](docs/build.md) |
 
-- 普通Git：代码、说明、参数、图片和Excel。
-- Git LFS：原生FreeCAD工程及仿真网格；修改后正常 `git add` / `git commit` / `git push`。
-- Releases：完整高精度CAD导出，避免将大型生成文件反复写入Git历史。
-- 本地保留：FreeCAD自动备份、缓存和过程记录，由 `.gitignore` 排除。
-- `local-artifacts/`：本机历史测量压缩归档和已验证固件包，不提交 Git；归档清单包含逐文件 SHA256。下载仓库不会包含这些本地文件，当前阶段报告、原始遥测和 MATLAB 脚本仍在 `experiments/` 中。
-- `esp32/balance_car/build/`：可重建的编译输出。测量数据应保存在 `experiments/` 或 `local-artifacts/`，不再混放到构建目录。
+## 资料来源
 
-上游模型来自 [立创开源广场原项目](https://oshwhub.com/yeharold/foc-balance-caresp32s3arduino)，装配、尺寸与质量根据实物补充。详细来源见模型说明。
+硬件与原始模型来自 ye harold 的[立创开源广场项目](https://oshwhub.com/yeharold/foc-balance-caresp32s3arduino)。装配关系、尺寸和质量依据实物补充，惯性参数由分件称重和 CAD 几何分布估算。上游资料沿用原项目的使用约定。
 
+FreeCAD 源文件和网格使用 Git LFS。高精度 STEP、STL 和 OBJ 导出包见 [v1.0.0 Release](https://github.com/BGzEroll/foc_balance_car/releases/tag/v1.0.0)。解压后将其中的 `模型/导出的模型` 放到 `mechanical/exports`。CAD 导出使用毫米，仿真模型使用 SI 单位。
