@@ -1,0 +1,90 @@
+brake1 fae8286a83d9cf0b4cdd582c38f3bfd8de2f0280d80e1d2c9c0a12b95847369f
+I (184) app_init: App version:      brake1
+I (185) app_init: ELF file SHA256:  7d07b0431...
+I (18163) balance: Motors aligned, ready
+I (2376) gamepad: Xbox connected
+S 33799578 active=1 pitch=0.87607 speed=-8.08950 dt_max=5066 free=158888 largest=114688
+S 44931626 active=1 pitch=0.87607 speed=-8.08950 dt_max=5066 free=158888 largest=114688
+M 0 fault=5 low=1 phase=-6/2 dir=0/0 v=8.151 req=3.744/-3.786 iq=4.025/-5.795 comp=0.240/-0.240
+M 0 fault=5 low=1 phase=-6/2 dir=0/0 v=8.127 req=3.744/-3.786 iq=4.025/-5.795 comp=0.240/-0.240
+PWM n=15843 bad=0 skipped=0 late=0 over=0 margin=3384
+PWM n=15843 bad=1 skipped=0 late=0 over=0 margin=1033
+brake2 680610e4a9230e3dd2d00544fdb649534a643c15639f32245683dc9e517e4519
+I (185) app_init: App version:      brake2
+I (185) app_init: ELF file SHA256:  ed413ff5e...
+I (18158) balance: Motors aligned, ready
+I (2564) gamepad: Xbox connected
+S 355930466 active=0 pitch=1.07351 speed=0.00025 dt_max=5071 free=158896 largest=114688
+S 393435606 active=0 pitch=1.06987 speed=-0.00006 dt_max=5071 free=158896 largest=114688
+M 1 fault=0 low=0 phase=-6/0 dir=-1/1 v=8.139 req=-0.000/0.000 iq=0.005/-0.003 comp=0.000/0.000
+M 0 fault=12 low=1 phase=-6/2 dir=0/0 v=8.127 req=-0.000/0.000 iq=-0.005/0.003 comp=0.000/0.000
+PWM n=2347553 bad=0 skipped=0 late=0 over=0 margin=3166
+PWM n=2347552 bad=0 skipped=0 late=0 over=0 margin=2951
+brake3 1ea6842cd386144cf6dad00b10ec49862a7376fbe6556f81c9140bba532937b0
+I (185) app_init: App version:      brake3
+I (185) app_init: ELF file SHA256:  162335c71...
+I (18159) balance: Motors aligned, ready
+I (2574) gamepad: Xbox connected
+S 526557369 active=0 pitch=1.07097 speed=0.00089 dt_max=5101 free=158896 largest=114688
+S 532811567 active=0 pitch=1.06692 speed=0.00019 dt_max=5101 free=158896 largest=114688
+M 1 fault=0 low=0 phase=-6/2 dir=-1/1 v=8.130 req=-0.000/0.000 iq=-0.019/-0.008 comp=0.000/0.000
+M 0 fault=12 low=1 phase=-6/2 dir=0/0 v=8.139 req=-0.000/0.000 iq=-0.025/-0.017 comp=0.000/0.000
+PWM n=4901550 bad=0 skipped=0 late=0 over=0 margin=2858
+PWM n=4901551 bad=0 skipped=0 late=0 over=0 margin=3082
+brake4 92dd4ae7465bd47f14327b5cfef0a097055617c6092bca96d6a5ddf17e284bf3
+I (185) app_init: App version:      brake4
+I (185) app_init: ELF file SHA256:  6b29f774d...
+I (18159) balance: Motors aligned, ready
+I (2434) gamepad: Xbox connected
+S 330403465 active=0 pitch=1.07489 speed=0.00009 dt_max=5078 free=158896 largest=114688
+S 336417676 active=0 pitch=1.07376 speed=0.00007 dt_max=5078 free=158896 largest=114688
+M 1 fault=0 low=0 phase=-6/2 dir=-1/1 v=8.148 req=-0.000/0.000 iq=0.002/0.022 comp=0.000/0.000
+M 0 fault=12 low=1 phase=-6/2 dir=0/0 v=8.145 req=-0.000/0.000 iq=0.005/-0.002 comp=0.000/0.000
+PWM n=3047738 bad=0 skipped=0 late=0 over=0 margin=2711
+PWM n=3047739 bad=0 skipped=0 late=0 over=0 margin=2989
+brake5 fcbdcbf383877ade377ae07d7bd84e3f0b55e5fe02073f59e3909cb01cc0da0b
+I (185) app_init: App version:      brake5
+I (185) app_init: ELF file SHA256:  4aab08dea...
+I (18159) balance: Motors aligned, ready
+I (2549) gamepad: Xbox connected
+S 106731877 active=1 pitch=-0.03719 speed=0.07576 dt_max=5075 free=158896 largest=114688
+S 125719717 active=0 pitch=1.07346 speed=-0.00079 dt_max=5075 free=158896 largest=114688
+M 1 fault=0 low=0 phase=-5/2 dir=-1/1 v=8.139 req=-0.157/0.130 iq=-0.353/0.306 comp=-0.212/0.167
+M 0 fault=12 low=1 phase=-5/2 dir=0/0 v=8.139 req=-0.000/0.000 iq=-0.011/-0.018 comp=0.000/0.000
+PWM n=905640 bad=0 skipped=0 late=0 over=0 margin=3594
+PWM n=905640 bad=0 skipped=0 late=0 over=0 margin=2351
+brake6 d3be9ca1557bbf491ba386d199627e988027bc8449fa7896aed737fb7e6d29e0
+I (185) app_init: App version:      brake6
+I (185) app_init: ELF file SHA256:  479e4fbeb...
+I (18167) balance: Motors aligned, ready
+I (2427) gamepad: Xbox connected
+S 22221460 active=0 pitch=1.07236 speed=0.00002 dt_max=5047 free=158896 largest=114688
+S 143378692 active=0 pitch=1.06833 speed=0.00009 dt_max=5076 free=158896 largest=114688
+M 1 fault=0 low=0 phase=4000/-4000 dir=-1/1 v=8.199 req=0.000/0.000 iq=0.008/0.017 comp=0.000/0.000
+M 0 fault=12 low=1 phase=-6/2 dir=0/0 v=8.154 req=-0.000/0.000 iq=-0.002/0.018 comp=0.000/0.000
+PWM n=1062766 bad=0 skipped=0 late=0 over=0 margin=3594
+PWM n=1062765 bad=0 skipped=0 late=0 over=0 margin=2724
+brake7 9429e5eb348975636d7b11dbc1ca19b87d019b938ad3372abbfe80cd2824ca07
+I (185) app_init: App version:      brake7
+I (185) app_init: ELF file SHA256:  64af52491...
+I (18155) balance: Motors aligned, ready
+I (2577) gamepad: Xbox connected
+S 163294500 active=0 pitch=1.06979 speed=0.00028 dt_max=5075 free=158896 largest=114688
+S 169810094 active=0 pitch=1.06855 speed=0.00017 dt_max=5075 free=158896 largest=114688
+M 1 fault=0 low=0 phase=-6/2 dir=-1/1 v=8.163 req=-0.000/0.000 iq=0.010/-0.005 comp=0.000/0.000
+M 0 fault=12 low=1 phase=-6/2 dir=0/0 v=8.160 req=-0.000/0.000 iq=0.012/0.018 comp=0.000/0.000
+PWM n=1334551 bad=0 skipped=0 late=0 over=0 margin=3599
+PWM n=1334550 bad=0 skipped=0 late=0 over=0 margin=2431
+brake-pad 0e59d783e7bafb6b0626dc17900f3f68fd6d9400e22b12c0f4a66e091d522403
+I (180) app_init: App version:      brake-pad
+I (180) app_init: ELF file SHA256:  1f8ed6e0e...
+I (18162) balance: Motors aligned, ready
+I (2372) gamepad: Xbox connected
+S 18855993 active=0 pitch=1.07253 speed=0.00003 dt_max=5039 free=134880 largest=90112
+S 56545009 active=0 pitch=1.07172 speed=0.00011 dt_max=5062 free=134880 largest=90112
+M 1 fault=0 low=0 phase=-4/2 dir=-1/1 v=8.193 req=0.000/0.000 iq=-0.003/0.003 comp=0.000/0.000
+M 1 fault=0 low=0 phase=-6/2 dir=-1/1 v=8.160 req=0.000/0.000 iq=-0.011/0.021 comp=0.000/0.000
+PAD connected=1 neutral=1 slot=1
+PAD connected=1 neutral=1 slot=1
+PWM n=439734 bad=0 skipped=0 late=0 over=0 margin=3429
+PWM n=439737 bad=0 skipped=0 late=0 over=0 margin=3065

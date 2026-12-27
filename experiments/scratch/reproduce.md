@@ -48,7 +48,7 @@ python handling.py m1h mlp2/best.npy 8901 40
 python control_search.py m1v m1h/best.npy 9011 1 44
 ```
 
-GPU 用单独工作目录，复制 commands.py、learner.py、objects.py、cuda_ppo.py、run_gpu.sh、T/fitted.xml 及相应输入权重，保持输入子目录名。环境为 env/bin/python，Torch 2.10.0+cu130、warp-lang 1.20.1、MuJoCo 与 mujoco-warp 4.2.0。相邻 full 目录存放和旧入口共享的 .gpu.lock。这里按已解除游戏限制的全速模式运行，每次仅一个作业。RAM 是当时作业上限，按实际可用内存重核。采样和更新分别 CUDA 同步计时。保存最新模型、优化器、CUDA RNG、NumPy RNG、阶段与计数到临时文件后原子替换 latest.pt，同命令尾加 --resume 可在迭代边界续训。每次迭代重设物理世界，固定输入尺度无需运行归一化历史。不同 CUDA 运行不保证逐位一致。
+GPU 用单独工作目录，复制 commands.py、joystick.py、learner.py、objects.py、cuda_ppo.py、run_gpu.sh、T/fitted.xml 及相应输入权重，保持输入子目录名。环境为 env/bin/python，Torch 2.10.0+cu130、warp-lang 1.20.1、MuJoCo 与 mujoco-warp 4.2.0。相邻 full 目录存放和旧入口共享的 .gpu.lock。这里按已解除游戏限制的全速模式运行，每次仅一个作业。RAM 是当时作业上限，按实际可用内存重核。采样和更新分别 CUDA 同步计时。保存最新模型、优化器、CUDA RNG、NumPy RNG、阶段与计数到临时文件后原子替换 latest.pt，同命令尾加 --resume 可在迭代边界续训。每次迭代重设物理世界，固定输入尺度无需运行归一化历史。不同 CUDA 运行不保证逐位一致。
 
 ```bash
 export RAM=7100M
