@@ -83,7 +83,7 @@ namespace scratch
             m.heading = s.yaw;
             m.init = true;
         }
-        if(mode == 4)
+        if(mode >= 4)
         {
             const bool moving = forward != 0;
             if(moving != m.moving)
@@ -122,9 +122,18 @@ namespace scratch
         {
             f[3] = asinhf(13.f * forward);
         }
-        if(mode == 4)
+        if(mode >= 4)
         {
             f[3] = asinhf(7 * forward);
+            // 加强观测中毫米级停车偏移的分辨率，大位移时仍保留符号与变化。
+            if(mode == 5 && !m.moving)
+            {
+                f[4] = asinhf(54 * (m.anchor - s.x));
+            }
+            if(mode == 6 && !m.moving)
+            {
+                f[4] = tanhf(40 * (m.anchor - s.x));
+            }
             if(m.moving)
             {
                 f[4] = 23 * (m.anchor - s.x);

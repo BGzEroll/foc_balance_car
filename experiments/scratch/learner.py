@@ -73,6 +73,19 @@ def reward(y, revision=0):
         cost += 1.1 * th.log1p(dv / (0.009 + 0.34 * f.abs())) + 0.6 * th.log1p(
             dr / 0.23
         )
+    if revision >= 2:
+        # 同拍跟踪和松杆后的残速，制动距离由逐拍绝对速度积分贡献。
+        cost += 12 * dv + 2.2 * dr + 9 * dv.square()
+        cost += (f == 0) * (22 * v.abs() + 3.5 * th.log1p(v.abs() / 0.026))
+        cost += (w == 0) * 1.9 * r.abs()
+        cost += 0.45 * th.log1p(y[..., 4].abs() / 0.16) * quiet
+    if revision >= 3:
+        # 起立柔和度只进入训练回报；正常转弯、加减速不限制车身倾角。
+        lift = (y[:, :1, 3].abs() > 0.9) & (y[..., 0] < 1.25)
+        cost += lift * (
+            0.32 * y[..., 4].square() + 18 * v.abs() + 28 * (v - y[..., 8]).abs()
+        )
+        cost += 4.5 * (v - f).abs() / (0.1 + f.abs())
     return (10 - cost) * 0.005
 
 

@@ -20,6 +20,10 @@ def model(name):
         if key.startswith("integral")
         else 2
         if key.startswith("simple")
+        else 6
+        if key.startswith("park")
+        else 5
+        if key.startswith("stop")
         else 4
         if key.startswith("hold")
         else 3

@@ -66,7 +66,7 @@ def verify(name):
         anchor = dx[
             np.maximum.accumulate(np.where(np.isfinite(dx), np.arange(len(dx)), 0))
         ]
-        if mode == 4:
+        if mode >= 4:
             anchor = np.empty_like(b.x)
             prev = False
             xo = b.x[0]
@@ -97,9 +97,17 @@ def verify(name):
                 0.4 * (b.volt - 7.6),
             )
         )
-        if mode == 4:
+        if mode >= 4:
             x[:, 3] = np.arcsinh(7 * b.forward)
             x[:, 4] = np.where(b.forward != 0, 23, 6) * (anchor - b.x)
+        if mode == 5:
+            x[:, 4] = np.where(
+                b.forward != 0, 23 * (anchor - b.x), np.arcsinh(54 * (anchor - b.x))
+            )
+        if mode == 6:
+            x[:, 4] = np.where(
+                b.forward != 0, 23 * (anchor - b.x), np.tanh(40 * (anchor - b.x))
+            )
         x[0, 11:13] = 0
         np.clip(x, -5, 5, out=x)
         hidden = np.zeros(128, "f")

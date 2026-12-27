@@ -2,9 +2,6 @@
 
 import numpy as np
 
-from bench import classify, distribution, params, wr
-from world import run
-
 
 def stick(v):
     # 复现 gamepad.cpp 的 Xbox 轴量化、符号和 3% 死区。
@@ -33,6 +30,9 @@ def exercise(j, case, scale):
 
 
 def check():
+    from bench import classify, distribution, params
+    from world import run
+
     p = params("holdfinal")
     for j in range(12):
         c = distribution(743201 + j, j >= 8)
@@ -91,6 +91,8 @@ def check():
 
 
 if __name__ == "__main__":
+    from bench import wr
+
     assert np.allclose(
         stick(np.array([-1, -0.03, 0, 0.03, 1.0])), [-1, 0, 0, 0, 1], atol=4e-5
     )

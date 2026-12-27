@@ -13,6 +13,7 @@ S = Path(__file__).resolve().parent
 root = S.parents[1]
 E = S.parent / "rl200"
 gamepad = "--gamepad" in sys.argv
+brake = "--brake" in sys.argv
 lab = out / "lab"
 p = lab / "main"
 for script in ["instrument.py", "deploy.py"]:
@@ -116,6 +117,12 @@ s = (
     .replace(".data(),194", ".data(),242")
 )
 s = s.replace("zjm+-bf<>", "jm+-bf<>" + "".join(trials))
+if brake:
+    from tracks import render
+
+    keys, code = render()
+    (p / "road.h").write_text(header() + code)
+    s = s.replace("jm+-bf<>", "jm+-bf<>" + keys)
 if gamepad:
     # 实车手柄版只保留状态查询和急停，禁止串口选模、起立及注入运动。
     s = s[: s.index(" if(c>='0'")] + s[s.index(" if(c=='x')") :]
@@ -188,13 +195,37 @@ s = s.replace(
                         frame.applied[0]=command.current_a[0];frame.applied[1]=command.current_a[1];
                         if(!isfinite(command.current_a[0])""",
 )
-if gamepad:
+if brake:
+    s = s.replace("if(live.connected){", "if(live.connected && !op){")
+    s = s.replace(
+        " float il=0,ir=0;",
+        " float il=0,ir=0;if(control.active)sticks::play(op,tick,lab::forward,lab::turn);",
+    )
+if gamepad or brake:
+    # 最小触地倾角约 0.95 rad。预留实测快速翻转时的采样与估计滞后。
+    # 允许从原支撑侧起立，越过直立后不得带电撞向另一侧支撑板。
+    s = s.replace(
+        "control.recovery_start_pitch=fabsf(measured.pitch_rad);",
+        "control.recovery_start_pitch=measured.pitch_rad;",
+    )
+    s = s.replace(
+        "tilt>control.recovery_start_pitch-.10f",
+        "tilt>fabsf(control.recovery_start_pitch)-.10f",
+    )
+    s = s.replace(
+        "if(control.active&&upright_cos<cosf(max_tilt_rad)){standby(control);}",
+        """if(upright_cos<cosf(.82f) && (control.active ||
+           (control.recovering && measured.pitch_rad*control.recovery_start_pitch<0))){
+            standby(control);control.output_enabled=false;
+        }""",
+    )
     # 只调整试驾版的摇杆满量程，保持训练及历史评价的物理单位。
     s = s.replace("manual_speed_m_s = 0.9f;", "manual_speed_m_s = 0.6f;")
     s = s.replace(
         "manual_yaw_rate_rad_s = 3.1415926536f;",
         "manual_yaw_rate_rad_s = 3.1415926536f * (2.f / 3.f);",
     )
+if gamepad:
     # RB 每次起立都由槽位 1 独立输出，LB 后再次起立仍走相同路径。
     s = s.replace("owner=lab::unified?2:0;", "owner=2;")
 f.write_text(s)

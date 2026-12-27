@@ -14,6 +14,7 @@ import torch.nn.functional as F
 import warp as wp
 
 from commands import counts, sequence
+from joystick import gesture, styles
 from learner import create, reward, update
 from objects import domain, floor_family, nominal
 
@@ -198,7 +199,7 @@ def step():
         angles,
     )
     x = 0.0325 * (angles.mean(1) + p)
-    if mode == 4:
+    if mode in (4, 5):
         ref.copy_(th.where((f != 0) != moving.bool(), x, ref) + 0.005 * f)
         moving.copy_(f != 0)
     elif mode == 1:
@@ -216,10 +217,13 @@ def step():
                     th.asinh(13 * f)
                     if mode == 3
                     else th.asinh(7 * f)
-                    if mode == 4
+                    if mode in (4, 5)
                     else 3 * f
                 ),
-                (ref - x) * (0 if mode == 2 else 6 + 17 * moving if mode == 4 else 6),
+                th.where(moving.bool(), 23 * (ref - x), th.asinh(54 * (ref - x)))
+                if mode == 5
+                else (ref - x)
+                * (0 if mode == 2 else 6 + 17 * moving if mode == 4 else 6),
                 0.65 * yr,
                 0.65 * w,
                 (yref - yaw).sin() * (0 if mode == 2 else 2),
@@ -358,10 +362,23 @@ def draw(level, j, length):
         c[1] = rng.uniform(-0.15, 0.15) if i % 8 >= 2 else 0
         if rev and dr:
             floor_family(c, np.random.default_rng(seed * 20000 + j * n + i))
+        if rev >= 4:
+            c[6] = [4.0, 5.0, 6.0, 5.0, 4.0, 6.0, 5.0, 4.0][(i // 32 + j) % 8]
+            c[5] = [0.45, 0.85, 1.25][(i + j) % 3]
+            c[21] += 0.009 * (-1) ** (i // 8 + j)
         c[26] = 1
         if length > 1600 and i % 6 == 0:
             c[18] = 1
         specs[i] = c
+    if rev >= 2:
+        cmds = np.stack(
+            [
+                gesture(rng, styles[(k + 3 * j) % 16], length, k % 8 < 2)
+                for k in range(scenes)
+            ],
+            1,
+        )
+        return specs, cmds
     cmds = np.stack(
         [sequence(rng, (k + j) % 16, level, length) for k in range(scenes)], 1
     )
