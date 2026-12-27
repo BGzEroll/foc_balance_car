@@ -17,7 +17,7 @@ main = out / "lab/main"
 name = sys.argv[1]
 gamepad = "--gamepad" in sys.argv
 p, cfg = model(name)
-assert cfg.dim in (20, 22, 26) and cfg.mirror and cfg.direct and not cfg.clear
+assert cfg.dim in (20, 22, 26, 28) and cfg.mirror and cfg.direct and not cfg.clear
 subprocess.run(
     [
         sys.executable,
@@ -88,7 +88,7 @@ else:
         + "if(id==2)cable::predict(expnet::nets[id],expnet::dim,sequence[i],mem.h,z);else "
         + text[i:]
     )
-    edit("main.cpp", "jm+-bf<>", "LRUVXYZMjm+-bf<>")
+    edit("main.cpp", "jm+-bf<>", "ABFJOSLRUVXYZMjm+-bf<>")
     edit("balance.cpp", "owner = lab::unified ? 2 : 0;", "owner = 2;")
 edit(
     "balance.cpp",
@@ -103,7 +103,7 @@ text = (
     + """if(frame.net==2){
     cable::sample input{s.pitch,s.rate,s.roll,s.roll_rate,s.yaw,s.yaw_rate,s.x,s.v,s.wl,s.wr,s.iq_l,s.iq_r,-frame.w[0].comp,frame.w[1].comp,s.volt};
     if(observer.tick){observer.last[0]=-frame.w[0].req;observer.last[1]=frame.w[1].req;}
-    float x[26],z[2];
+    float x[expnet::dim],z[2];
     cable::observe(observer,input,frame.forward,frame.turn,x,expnet::dim,expnet::ref,expnet::encoding);
     cable::predict(expnet::nets[2],expnet::dim,x,observer.h,z);
     frame.action[0]=4*tanhf(z[0]-z[1]);frame.action[1]=4*tanhf(z[0]+z[1]);frame.h0=observer.h[0];frame.h1=observer.h[1];
@@ -118,6 +118,9 @@ if not gamepad:
         """float il=0,ir=0;
         if(control.active && tick>=80){
           const unsigned k=tick-80;
+          if((op=='A'||op=='B')&&k<560)lab::forward=op=='A'?-.04f:.04f;
+          if((op=='F'||op=='J')&&k<360)lab::forward=op=='F'?-.10f:.10f;
+          if((op=='O'||op=='S')&&k<160)lab::forward=op=='O'?-.24f:.24f;
           if((op=='L'||op=='R')&&k<220) lab::forward=op=='L'?-.15f:.15f;
           if((op=='U'||op=='V')&&k<120) lab::forward=op=='U'?-.10f:.10f;
           if((op=='X'||op=='Y')&&k<118){

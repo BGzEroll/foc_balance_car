@@ -62,6 +62,9 @@ def check(name):
     active = [0, 0]
     anchor = [0.0, 0.0]
     previous = [0, 0]
+    memory = np.float32(0)
+    stick = np.float32(0)
+    motion = np.float32(0)
     for i, r in enumerate(a):
         cp = np.cos(r.pitch)
         sy = np.sin(r.roll)
@@ -93,6 +96,10 @@ def check(name):
         ]
         if encoding == 1:
             x[11] = np.arcsinh(55 * previous[0]) / 3
+        if encoding == 3:
+            x[11] = 4 * previous[0]
+        if encoding == 4:
+            x[9] = 4 * r.forward
         previous = [r.forward, r.turn]
         for k, where in enumerate([r.x, r.yaw]):
             ok = abs(r.yr) < 0.14 if k else abs(r.v) < 0.055 and abs(r.rate) < 0.28
@@ -110,7 +117,53 @@ def check(name):
                     anchor[k] = where
             e = anchor[k] - where if active[k] == 10 else 0
             x.append(2 * np.sin(e) if k else 22 * e)
+        if encoding == 5:
+            g = np.tanh(7 * abs(r.forward))
+            x.extend(
+                [
+                    4 * r.forward,
+                    np.tanh(40 * r.forward),
+                    g * np.clip(x[8], -5, 5),
+                    g * np.clip(x[0], -5, 5),
+                ]
+            )
+        if encoding >= 7:
+            memory += (
+                0.004 if encoding >= 11 else 0.0025 if encoding == 10 else 0.008
+            ) * (np.clip(x[0], -5, 5) - memory)
+            x.extend(
+                [
+                    4 * r.forward,
+                    np.tanh(40 * r.forward),
+                    (r.forward**2 / 0.36 if encoding == 7 else abs(r.forward) / 0.6)
+                    * np.clip(x[8], -5, 5),
+                    np.tanh(32 * abs(r.forward)) * memory,
+                ]
+            )
+        if encoding >= 12:
+            motion += 0.005 * (np.clip(x[8], -5, 5) - motion)
+            x[24] = abs(r.forward) / 0.6 * motion
+        if encoding >= 9:
+            rod = np.tanh((24 if encoding == 13 else 9) * r.forward)
+            x.extend(
+                [rod, np.tanh((78 if encoding == 13 else 32) * abs(r.forward)) * stick]
+            )
+            stick += (
+                0.007 if encoding == 13 else 0.009 if encoding == 11 else 0.016
+            ) * (rod - stick)
+        if encoding == 6:
+            memory += r.forward - (a.forward[i - 80] if i >= 80 else 0)
+            g = np.tanh(7 * abs(r.forward))
+            x.extend(
+                [
+                    4 * r.forward,
+                    np.tanh(40 * r.forward),
+                    g * 0.05 * memory,
+                    g * np.clip(10 * (r.x - a.x[i - 80]), -5, 5) if i >= 80 else 0,
+                ]
+            )
         x = np.clip(np.array(x, "f"), -5, 5)
+        assert x.size == dim
         lib.infer(
             p.ctypes.data, dim, x.ctypes.data, state.ctypes.data, z.ctypes.data, 1, 1
         )

@@ -10,7 +10,7 @@ from metrics import braking, first, rms, write
 codes = "LRUVXYZM"
 
 
-def events(name):
+def events(name, codes=codes, track="track.csv", catch=False):
     a = read(name)
     a = a[np.flatnonzero(a.mode == 1)[0] :]
     lines = (out / name / "live/events.log").read_text(errors="ignore").splitlines()
@@ -24,15 +24,25 @@ def events(name):
         & (np.roll(a.forward, 1) == 0)
         & np.isin(a.key, list(codes.encode()))
     ), name
-    pts = np.loadtxt(out / "track.csv", skiprows=1, delimiter=",")
+    pts = np.loadtxt(out / track, skiprows=1, delimiter=",")
     for i in np.flatnonzero(
         (a.forward != 0)
         & (np.roll(a.forward, 1) == 0)
         & np.isin(a.key, list(codes.encode()))
     ):
         key = chr(a.key[i])
-        length = (
-            220 if key in "LR" else 120 if key in "UV" else 118 if key in "XY" else 200
+        length = next(
+            n
+            for keys, n in [
+                ("LR", 220),
+                ("UV", 120),
+                ("XY", 118),
+                ("ZM", 200),
+                ("AB", 560),
+                ("FJ", 360),
+                ("OS", 160),
+            ]
+            if key in keys
         )
         start = int(a.seq[i])
         end = start + length
@@ -86,7 +96,7 @@ def events(name):
                 w = b.turn
                 # 对照固件的独立位置捕获，按实测时序重建，左边沿包含收杆前 80 ms。
                 ok = (abs(z.v) < 0.055) & (abs(z.rate) < 0.28)
-                if name in ("cableC", "cableD", "repeat"):
+                if name in ("cableC", "cableD", "repeat") or catch:
                     prior = np.r_[b.v[-16:], z.v[:-16]]
                     ok |= (
                         (abs(z.v) < 0.2)
@@ -107,6 +117,10 @@ def events(name):
                     initial_px_motion=isign * (row["px1"] - row["px0"]),
                     gain=v @ b.v / (v @ v),
                     yaw_gain=w @ b.yr / (w @ w) if w @ w else np.nan,
+                    cmd=v[-1],
+                    last05=b.v[-100:].mean(),
+                    last03=b.v[-60:].mean(),
+                    ripple=b.v[-100:].std(),
                     v_err=rms(v - b.v),
                     yaw_err=rms(w - b.yr),
                     pre=(b.ul[-1] + b.ur[-1]) / 2,

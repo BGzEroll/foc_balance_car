@@ -118,6 +118,53 @@ namespace cable
         {
             x[11] = asinhf(95 * m.u[0]) / 3.55f;
         }
+        if(encoding == 3)
+        {
+            x[11] = 4 * m.u[0];
+        }
+        if(encoding == 4)
+        {
+            x[9] = 4 * v;
+        }
+        if(encoding >= 5)
+        {
+            // 有杆时的乘性交互通道。零杆时新增列为零，原有记忆和位置捕获保持不变。
+            const float gate = encoding >= 7 ? tanhf(32 * fabsf(v)) : tanhf(7 * fabsf(v));
+            x[22] = 4 * v;
+            x[23] = tanhf(40 * v);
+            if(encoding >= 7)
+            {
+                m.sum += (encoding >= 11 ? .004f : encoding == 10 ? .0025f : .008f) * (x[0] - m.sum);
+                x[24] = (encoding == 7 ? v * v / .36f : fabsf(v) / .6f) * x[8];
+                if(encoding >= 12)
+                {
+                    m.motion += .005f * (x[8] - m.motion);
+                    x[24] = fabsf(v) / .6f * m.motion;
+                }
+                x[25] = gate * m.sum;
+                if(encoding >= 9)
+                {
+                    x[26] = tanhf((encoding == 13 ? 24 : 9) * v);
+                    x[27] = (encoding == 13 ? tanhf(78 * fabsf(v)) : gate) * m.stick;
+                    m.stick += (encoding == 13 ? .007f : encoding == 11 ? .009f : .016f) * (x[26] - m.stick);
+                }
+            }
+            else if(encoding == 5)
+            {
+                x[24] = gate * x[8];
+                x[25] = gate * x[0];
+            }
+            else
+            {
+                // 现有 80 拍缓存保存历史杆量和轮程。两列独立投影，当前指令直接进入网络。
+                float* old = m.history[m.tick % 80];
+                m.sum += v - old[0];
+                x[24] = gate * (.05f * m.sum);
+                x[25] = m.tick < 80 ? 0 : gate * squash(10 * (s.x - old[1]));
+                old[0] = v;
+                old[1] = s.x;
+            }
+        }
         m.u[0] = v;
         m.u[1] = w;
         if(n == 20)
@@ -156,7 +203,7 @@ namespace cable
             }
             float e = m.still[i] == 10 ? m.anchor[i] - pose[i] : 0;
             x[20 + i] = squash(i ? 2 * sinf(e) : 22 * e);
-            if(n == 26)
+            if(n == 26 && encoding < 5)
             {
                 for(int k = 0; k < 2; k++)
                 {
@@ -179,7 +226,7 @@ namespace cable
         {
             return;
         }
-        float flipped[26], other[2];
+        float flipped[28], other[2];
         for(int j = 0; j < n; j++)
         {
             flipped[j] = (j == 2 || j == 19) ? x[j] : -x[j];
