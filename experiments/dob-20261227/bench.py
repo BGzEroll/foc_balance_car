@@ -52,7 +52,7 @@ class Board:
             if line.startswith(('STATUS ','WHEEL ','CORE ','PHASE ','RT ','TRACE ','SENSE ','TIMING ','SIG ','DOB ','LOAD ','CAP ','IDENT ','OUTPUT ','HEAP ','STACK ','ENCODER_CONFIG ','END ','BLOB ','PHSTAT ','STATE ','CONTROL ','ADC ','CHAIN ','FAST ','CURRENT','CPU ','COST ','DIAG ','LOSS ','EPOCH ','EVAL ','POINT ','NATIVE','SAT ','GAIN ')):
                 print(line,file=self.log)
                 self.text.append(line)
-            if line.startswith(('abort(','assert failed','Guru','REJECTED','ALLOC_FAIL','ESP_ERROR_CHECK','LOAD oom')):raise RuntimeError(line)
+            if line.startswith(('abort(','assert failed','Guru','REJECTED','ALLOC_FAIL','ESP_ERROR_CHECK')):raise RuntimeError(line)
             if line.startswith(prefix):return line
         raise TimeoutError(prefix)
     def status(self):
@@ -130,7 +130,7 @@ class Board:
         self.send(cmd)
         wave=int(cmd.split()[1]) if cmd.startswith('LAB ') else 0
         if cmd.startswith('LAB '):
-            self.wait('LOAD ',float(cmd.split()[5])/1000+8)
+            report=self.wait('LOAD ',float(cmd.split()[5])/1000+8)
         elif cmd.startswith('CURRENT '):self.wait('CURRENT_END',8)
         else:self.wait('END ',10)
         self.send('TIMING END')
@@ -138,7 +138,7 @@ class Board:
         self.wait('WHEEL ')
         offline=cmd.startswith(('MAP ','STATIC '))
         if not offline:self.status()
-        if offline or cmd.startswith("LAB ") and int(cmd.split()[6]):
+        if offline or cmd.startswith("LAB ") and int(cmd.split()[6]) and 'oom' not in report:
             for attempt in range(8):
                 self.blobs=[]
                 self.send("FETCH")
@@ -151,6 +151,12 @@ class Board:
                     self.s.reset_input_buffer()
             else:raise IOError("capture lost")
         caps=[t.split() for t in self.text if t.startswith('CAP ')]
+        again=False
+        if cmd=='STEP':
+            points=[l.split() for l in self.text if l.startswith('POINT ')]
+            if len(points)!=500 or any(len(r)!=7 for r in points):
+                print('incomplete step',label,len(points),flush=True)
+                again=len(label)<9
         arrays={}
         if caps:
             cap=caps[0]
@@ -171,6 +177,7 @@ class Board:
                 arrays['total']=np.frombuffer(buf,'u4',2,32768)
                 arrays['event']=np.frombuffer(buf,np.dtype([('us','u4')]+[(k,'u2') for k in 'a b bus phase da db'.split()]+[(k,'i2') for k in 'iq id dist comp'.split()]),512,32776).reshape(2,256)
         np.savez_compressed(path,meta=json.dumps(dict(ident=self.id,bin=self.bin,cmd=cmd,dob=self.cfg,log=self.text)),**arrays)
+        if again:self.trial(label+'r STEP')
     def run(self,path):
         for row in path.read_text().splitlines():self.trial(row)
     def close(self):

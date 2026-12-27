@@ -26,3 +26,9 @@ entries:
 archive: libgcc.a
 entries:
     _sqrtf (noflash)
+
+# IMU 完成时由实时任务调用，仅固定报警重装函数。
+[mapping:imu_wake]
+archive: libesp_driver_gptimer.a
+entries:
+    gptimer:gptimer_set_alarm_action (noflash)

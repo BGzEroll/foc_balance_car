@@ -189,3 +189,31 @@ def inertia_check():
             yield trial(f'ic{rep}_{b}_v',4,.3*sign,-.3*sign,1,3200,34)
             yield trial(f'ic{rep}_{b}_r',5,.7*sign,-.7*sign,1,2500,25)
     yield 'SYNC'
+
+def alarm_check():
+    yield 'RES'
+    yield 'PROFILE'
+    yield config(0)
+    yield trial('bare',0,.2,-.2,4,12000)
+    yield 'probe CURRENT Q'
+    yield 'dprobe CURRENT D'
+    yield from placement()
+    for j,setting in enumerate(arms):
+        yield config(*setting)
+        yield f'step{j} STEP'
+        if j==1:yield 'sweep1 CURRENT Q'
+        yield trial('speed'+str(j),4,.5,-.5,1,4800,48)
+        yield trial('pulse'+str(j),6,-1,1,1,5400,54)
+        yield trial('flip'+str(j),5,.6,-.6,1,3200,32)
+    yield 'sweep2 CURRENT Q'
+    yield trial('hot',0,2.5,-2.5,1.25,2400,24)
+    yield trial('roundcheck',4,-.1,.1,1,68000,100)
+    for j,(us,kib,mix) in enumerate([(1000,16,0),(2000,16,0),(3500,16,0),(4000,16,0),(2000,64,1),(3000,128,0),(2000,128,1)]):
+        yield trial(f'budget{j}',0,.25,.25,4,5000,0,200,us,kib,mix)
+    yield 'SYNC'
+    yield trial('endurance',0,.3,-.3,4,116000,0,200,3000,16)
+    yield 'SYNC'
+    yield 'LOSS'
+    yield 'OFF'
+    for n in range(3):
+        yield f'angle0r{n}_480 MAP .48 0'
