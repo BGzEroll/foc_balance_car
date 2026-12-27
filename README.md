@@ -1,6 +1,8 @@
 # ZD2808 两轮平衡车
 
-基于 ESP32-S3 的两轮平衡车。小车从支撑板自主起立，使用 Xbox BLE 手柄控制行驶和转向，松杆后制动并保持平衡。仓库包含固件、PCB、FreeCAD 装配、控制器设计和仿真模型。
+基于 ESP32-S3 的两轮平衡车。小车从支撑板自主起立，使用 Xbox BLE 手柄控制行驶和转向，松杆后制动并保持平衡。仓库包含固件、PCB、FreeCAD 装配、独立仿真和设计资料。
+
+修改控制策略、训练目标、评价指标或手感前，请先读[操纵与评价原则](docs/behavior.md)。左摇杆纵向满量程为 ±0.60 m/s，右摇杆转向为 ±120°/s。
 
 ![整车轴测图](mechanical/images/档案_整车轴测图.png)
 
@@ -12,15 +14,15 @@
 | 机械 | 整车 402.5 g，轮径 65 mm，轮距 132.5364 mm |
 | 执行器 | 两台 ZD2808，各 7 对极，双相电流采样 |
 | 传感器 | 双 AS5600、MPU6050，两条 400 kHz I²C |
-| 电机控制 | 每轮 10 kHz PWM 和 FOC 电流环，两组错相约 50 µs，q 轴带宽约 500 Hz |
+| 电机控制 | 每轮 10 kHz PWM 和 FOC 电流环，两组错相约 50 µs |
 | 低速补偿 | 三阶线性扩张状态观测器，固定增益 0.65，补偿上限 ±0.24 A |
-| 整车控制 | 200 Hz ESKF 与 LQI，直接输出左右轮 Iq |
+| 整车控制 | 200 Hz 误差状态卡尔曼滤波与循环神经网络策略，直接输出左右轮 Iq |
 
 ```mermaid
 flowchart LR
     Pad[Xbox BLE] --> Control
     subgraph Core0[Core 0]
-        ESKF[姿态估计] --> Control[起立与 LQI]
+        ESKF[姿态估计] --> Control[起立与平衡策略]
     end
     subgraph Core1[Core 1]
         Sensors[编码器和 IMU] --> Observer[轮速和扰动估计]
@@ -62,9 +64,8 @@ idf.py -C firmware build
 | [firmware](firmware/) | ESP-IDF 工程，应用源码在 [main](firmware/main/) |
 | [hardware](hardware/pcb/) | 主控板、编码器板和电池板的嘉立创 EDA 专业版工程 |
 | [mechanical](mechanical/README.md) | [FreeCAD 装配](mechanical/freecad/平衡车_最终.FCStd)、[模型档案](mechanical/平衡车模型档案.xlsx)、参数和参考图 |
-| [control](control/) | [实车 LQI 复算](control/lqi/README.md)、[仿真 LQR 设计](control/lqr/README.md) |
-| [simulation](simulation/) | [MuJoCo](simulation/mujoco/)、[URDF](simulation/urdf/)、[ROS 2](simulation/ros2/)、[Gazebo](simulation/gazebo/) 和 [MATLAB / Simulink](simulation/matlab/README.md) |
-| [docs](docs/) | [硬件](docs/hardware.md) · [双核架构](docs/architecture.md) · [电机控制](docs/motor-control.md) · [平衡控制](docs/balance-control.md) · [构建](docs/build.md) |
+| [simulation](simulation/) | [MuJoCo](simulation/mujoco/)、[URDF](simulation/urdf/)、[ROS 2](simulation/ros2/)、[Gazebo](simulation/gazebo/) 和 [MATLAB / Simulink](simulation/matlab/README.md)、[仿真 LQR 设计](simulation/matlab/lqr/README.md) |
+| [docs](docs/) | [硬件](docs/hardware.md) · [双核架构](docs/architecture.md) · [电机控制](docs/motor-control.md) · [平衡控制](docs/balance-control.md) · [电流策略](docs/policy.md) · [构建](docs/build.md) |
 
 ## 资料来源
 
