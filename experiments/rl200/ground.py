@@ -1,7 +1,15 @@
 """独占 UART，显式复位。保存完整 200 Hz 记录和命令索引，退出前人工核对停止状态。"""
 
-import argparse, select, sys, time, struct, hashlib
+import argparse
+import base64
+import hashlib
+import select
+import struct
+import sys
+import time
+import zlib
 from pathlib import Path
+
 import serial
 from serial.tools.list_ports import comports
 
@@ -45,7 +53,19 @@ with (
                 b = b.strip()
                 if not b:
                     continue
-                if b.startswith(b"@") and len(b) == 225:
+                if b.startswith(b"$") and len(b) == 193:
+                    try:
+                        packet = base64.b64decode(b[1:], validate=True)
+                    except ValueError:
+                        msg("bad packet")
+                        continue
+                    if zlib.crc32(packet[:140]) != int.from_bytes(
+                        packet[140:], "little"
+                    ):
+                        msg("crc fail")
+                        continue
+                    b = b"@" + packet[:140].hex().encode()
+                if b.startswith(b"@") and len(b) in (225, 281):
                     d = bytes.fromhex(b[1:].decode())
                     (n,) = struct.unpack_from("<I", d)
                     if n != seq + 1:

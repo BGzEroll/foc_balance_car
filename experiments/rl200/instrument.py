@@ -1,5 +1,6 @@
+import shutil
+import sys
 from pathlib import Path
-import shutil, sys
 
 p = Path(sys.argv[1]).resolve()
 assert p != Path("firmware").resolve()
@@ -319,7 +320,7 @@ edit(
 )
 edit(
     "main",
-    "    while(true){" if False else " while(true){",
+    " while(true){",
     """ unsigned tail=0;
  while(true){
  unsigned top=__atomic_load_n(&lab::seq,__ATOMIC_ACQUIRE);
