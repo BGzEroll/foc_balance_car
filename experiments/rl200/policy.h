@@ -116,7 +116,7 @@ namespace policy
         }
     }
     inline void act(const float* p, int32_t d, int32_t w, bool symmetry, bool differential, const float* obs,
-                    float* out)
+                    float* out, const float* noise = nullptr)
     {
         forward(p, d, w, obs, out);
         if(symmetry)
@@ -140,7 +140,7 @@ namespace policy
         }
         for(int32_t j = 0; j < 2; ++j)
         {
-            out[j] = 4.f * tanhf(out[j]);
+            out[j] = 4.f * tanhf(noise ? out[j] + noise[j] : out[j]);
         }
     }
 } // namespace policy

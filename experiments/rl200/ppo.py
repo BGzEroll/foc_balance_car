@@ -69,7 +69,7 @@ def train(name, parent, seed, iters):
         for j in range(14):
             length = 400
             c, u = scenario(rng, j % 7, 3 if parent else min(3, g // 28), length)
-            c = np.pad(c, (0, 17 - len(c))).astype("f")
+            c = np.pad(c, (0, 26 - len(c))).astype("f")
             obs = np.empty((length, 19), "f")
             raw = np.empty((length, 2), "f")
             r = np.empty(length, "f")

@@ -15,10 +15,11 @@ namespace
     {
         float tilt, spin, mu, strength, left_gain, lag_ms, imu_ms, bias, cog, friction, phase, voltage, hit,
             hit_s, continuous, roll_offset, bias_tau;
+        float slope, mixed, noise, quant, steady_bias, drag, init_speed, seed, tau_ms;
     };
     struct drive
     {
-        float iq = 0, dist = 0, z1 = 0, z2 = 0, prev = 0, queue[16]{}, vel = 0;
+        float iq = 0, dist = 0, z1 = 0, z2 = 0, prev = 0, queue[16]{}, target = 0;
         // 角加速度残差经三个离散极点，输入为已经发生的机械运动与上一毫秒实际电流。
         float tick(float cmd, float omega, float theta, int i, int tick, const settings& c)
         {
@@ -30,17 +31,27 @@ namespace
             z2 += k * (z1 - z2);
             dist += k * (z2 - dist);
             queue[tick % 16] = cmd;
-            float req = queue[(tick + 16 - int(c.lag_ms)) % 16];
-            float target = req == 0 && !c.continuous ? 0 : req - clamp(.65f * dist, -.24f, .24f);
-            float cap = .48f * c.voltage;
-            target = clamp(target, max(-6.f, (-cap - .00788f * omega) / .09f),
-                           min(6.f, (cap - .00788f * omega) / .09f));
-            float tau = .00031831f;
-            // 指令边沿到 PWM 的小数延迟，均值力矩按解析积分，端点电流供下一拍使用。
-            float span = 1.f - (c.lag_ms - floorf(c.lag_ms));
-            float next = target + (iq - target) * expf(-span * .001f / tau);
-            float mean = iq * (1 - span) + target * span + (iq - next) * (1000 * tau);
-            iq = next;
+            int delay = int(c.lag_ms);
+            float fraction = c.lag_ms - delay;
+            // [t,t+fraction) 沿用边沿前请求，随后切入新请求。两段均推进实际电流。
+            float mean = 0;
+            for(int old = 1; old >= 0; --old)
+            {
+                float span = old ? fraction : 1.f - fraction;
+                if(span == 0)
+                {
+                    continue;
+                }
+                float req = queue[(tick + 16 - delay - old) % 16];
+                target = req == 0 && !c.continuous ? 0 : req - clamp(.65f * dist, -.24f, .24f);
+                float cap = .48f * c.voltage;
+                target = clamp(target, max(-6.f, (-cap - .00788f * omega) / .09f),
+                               min(6.f, (cap - .00788f * omega) / .09f));
+                float tau = c.tau_ms > 0 ? c.tau_ms : .31831f;
+                float next = target + (iq - target) * expf(-span / tau);
+                mean += target * span + (iq - next) * tau;
+                iq = next;
+            }
             float t = 14 * theta + (i ? -1 : 1) * c.phase;
             float cog = c.cog * (.13f * sinf(t) + .08f * sinf(2 * t + .65f) + .035f * sinf(6 * t));
             return kt * (mean * c.strength * (i ? 1 : c.left_gain) - cog - c.friction * tanhf(omega * 8) -
@@ -55,7 +66,15 @@ namespace
         drive motors[2];
         policy::memory mem;
         policy::state history[16], s;
-        float o[20], cmd[2], time, real_x, real_v, pitch0;
+        float o[20], cmd[2], time, real_x, real_v, pitch0, physical_pitch, physical_yaw_rate;
+        float left0, strength0;
+        bool rising, missed, exited;
+        uint32_t random;
+        float jitter()
+        {
+            random = 1664525u * random + 1013904223u;
+            return (float(random >> 8) / 8388608.f - 1.f) * c.noise;
+        }
         int tick;
         void sense()
         {
@@ -63,13 +82,18 @@ namespace
             auto v = d->qvel;
             double a = q[3], b = q[4], y = q[5], z = q[6];
             auto& h = history[tick % 16];
-            h.pitch = asinf(clamp(float(2 * (a * y - z * b)), -1.f, 1.f)) +
-                      c.bias * (c.bias_tau > 0 ? expf(-time / c.bias_tau) : 1.f);
-            h.rate = v[4];
-            h.roll = atan2(2 * (a * b + y * z), 1 - 2 * (b * b + y * y));
+            physical_pitch = asinf(clamp(float(2 * (a * y - z * b)), -1.f, 1.f));
+            float roll = atan2(2 * (a * b + y * z), 1 - 2 * (b * b + y * y));
+            float cr = cosf(roll), sr = sinf(roll);
+            float bias = c.steady_bias + c.bias * (c.bias_tau > 0 ? expf(-time / c.bias_tau) : 1.f);
+            h.pitch = physical_pitch + bias + jitter();
+            h.rate = cr * v[4] - sr * v[5] + jitter() * 12;
+            // 原板的第二欧拉角和前向机体角速度，保留独立的读数偏移。
+            h.roll = asinf(clamp(sr * cosf(physical_pitch), -1.f, 1.f));
             h.roll_rate = v[3];
             h.yaw = atan2(2 * (a * z + b * y), 1 - 2 * (y * y + z * z));
-            h.yaw_rate = v[5];
+            physical_yaw_rate = (sr * v[4] + cr * v[5]) / max(.2f, cosf(physical_pitch));
+            h.yaw_rate = physical_yaw_rate + jitter() * 12;
             h.wl = v[6];
             h.wr = v[7];
             real_v = v[0] * cosf(h.yaw) + v[1] * sinf(h.yaw);
@@ -78,6 +102,13 @@ namespace
         void reset(settings opt)
         {
             c = opt;
+            strength0 = c.strength;
+            left0 = c.left_gain;
+            random = uint32_t(c.seed);
+            rising = abs(c.tilt) > .9f;
+            missed = exited = false;
+            m->opt.gravity[0] = 9.81 * sin(c.slope);
+            m->opt.gravity[2] = -9.81 * cos(c.slope);
             mj_resetData(m, d);
             m->geom_friction[0] = c.mu;
             d->qpos[2] = .03245;
@@ -91,6 +122,11 @@ namespace
                 }
             }
             d->qvel[4] = c.spin;
+            d->qvel[0] += c.init_speed;
+            for(int j = 6; j < 8; j++)
+            {
+                d->qvel[j] += c.init_speed / radius;
+            }
             tick = 0;
             time = 0;
             real_x = 0;
@@ -111,11 +147,23 @@ namespace
         {
             cmd[0] = f;
             cmd[1] = turn;
-            s = history[(tick + 16 - int(c.imu_ms)) % 16];
+            if(c.mixed && tick >= 1600)
+            {
+                float t = (tick - 1600) * .001f;
+                c.voltage = max(6.3f, 8.19f - .31f * t);
+                c.strength = (.72f + .28f * expf(-.22f * t)) * strength0;
+                c.left_gain = .67f * left0 * strength0 / c.strength;
+                c.tau_ms = 1.8f;
+                c.lag_ms = 5 + 3 * sinf(17.1f * t) * cosf(4.2f * t);
+                c.imu_ms = 6 + 2.5f * sinf(8.21f * t);
+            }
+            s = history[(tick + 16 - int(roundf(c.imu_ms))) % 16];
             s.roll += c.roll_offset;
             s.wl = history[tick % 16].wl;
             s.wr = history[tick % 16].wr;
-            s.x = radius * ((d->qpos[7] + d->qpos[8]) * .5 + s.pitch);
+            auto wheel = [&](double a)
+            { return c.quant ? round(a * 4096 / (2 * M_PI)) * (2 * M_PI / 4096) : a; };
+            s.x = radius * ((wheel(d->qpos[7]) + wheel(d->qpos[8])) * .5 + s.pitch);
             s.v = radius * ((s.wl + s.wr) * .5f + s.rate);
             s.iq_l = motors[0].iq;
             s.iq_r = motors[1].iq;
@@ -123,6 +171,22 @@ namespace
             s.dist_r = motors[1].dist;
             s.volt = c.voltage;
             mem.observe(s, f, turn, dim, o);
+            float tilt = abs(s.pitch);
+            if(rising)
+            {
+                if(tilt < .21f && abs(s.rate) < 3.5f)
+                {
+                    rising = false;
+                }
+                else if(tilt > 1.25f || tick > 1100 || (tick > 450 && tilt > abs(pitch0) - .1f))
+                {
+                    missed = true;
+                }
+            }
+            if(!rising && cosf(s.pitch) * cosf(s.roll) < cosf(1.5009831567f))
+            {
+                exited = true;
+            }
         }
         bool advance(const float* u)
         {
@@ -136,7 +200,7 @@ namespace
                 {
                     d->ctrl[j] = motors[j].tick(u[j], d->qvel[j + 6], d->qpos[j + 7], j, tick, c);
                 }
-                d->xfrc_applied[6] = (time >= c.hit_s && time < c.hit_s + .04f) ? c.hit : 0;
+                d->xfrc_applied[6] = c.drag + ((time >= c.hit_s && time < c.hit_s + .04f) ? c.hit : 0);
                 mj_step(m, d);
                 ++tick;
                 time = tick * .001f;
@@ -167,7 +231,7 @@ extern "C" int load(const char* filename)
     return 1;
 }
 extern "C" int run(const settings* opt, int n, const float* cmds, const float* p, int dim, int w, int flags,
-                   float* trace, float* observations)
+                   float* trace, float* observations, const float* noise)
 {
     e.reset(*opt);
     if(!p)
@@ -210,13 +274,13 @@ extern "C" int run(const settings* opt, int n, const float* cmds, const float* p
         }
         else
         {
-            policy::act(p, dim, w, flags & 1, flags & 2, e.o, u);
+            policy::act(p, dim, w, flags & 1, flags & 2, e.o, u, noise ? noise + 2 * i : nullptr);
         }
         if(observations)
         {
             memcpy(observations + i * dim, e.o, dim * sizeof(float));
         }
-        auto& h = e.history[e.tick % 16];
+
         float a[] = {e.time,
                      e.cmd[0],
                      e.cmd[1],
@@ -236,14 +300,31 @@ extern "C" int run(const settings* opt, int n, const float* cmds, const float* p
                      s.dist_r,
                      e.real_x,
                      e.real_v,
-                     h.pitch,
-                     h.yaw_rate,
+                     e.physical_pitch,
+                     e.physical_yaw_rate,
                      float(e.d->ncon),
-                     float(!p && balance::instance.active),
-                     float(e.d->warning[mjWARN_BADQACC].number)};
-        memcpy(trace + 24 * i, a, sizeof(a));
+                     float(!p ? balance::instance.active : !e.rising && !e.missed && !e.exited),
+                     float(e.d->warning[mjWARN_BADQACC].number),
+                     e.motors[0].target,
+                     e.motors[1].target,
+                     s.roll,
+                     e.history[e.tick % 16].yaw,
+                     float(e.missed),
+                     float(e.exited),
+                     e.mem.x,
+                     e.mem.yaw,
+                     s.volt};
+        memcpy(trace + 33 * i, a, sizeof(a));
+        if((e.missed || e.exited) && !(flags & 4))
+        {
+            return i + 1;
+        }
         if(!e.advance(u))
         {
+            if(e.d->warning[mjWARN_BADQACC].number || !isfinite(e.real_x))
+            {
+                trace[33 * i + 23] = 1;
+            }
             return i + 1;
         }
     }
@@ -254,6 +335,22 @@ extern "C" void predict(const float* p, int d, int w, int flags, const float* x,
     policy::act(p, d, w, flags & 1, flags & 2, x, u);
 }
 
+extern "C" void circuit(const float* commands, int n, float lag, float* data)
+{
+    settings c{};
+    c.voltage = 8;
+    c.strength = c.left_gain = 1;
+    c.lag_ms = lag;
+    drive d{};
+    for(int i = 0; i < n; i++)
+    {
+        // 合成使残差为零的输入，仅验证延迟与电流解析积分。
+        float omega = d.prev + d.iq * .44f;
+        float t = d.tick(commands[i], omega, 0, 0, i, c);
+        data[2 * i] = d.iq;
+        data[2 * i + 1] = t / kt + .001f * omega;
+    }
+}
 // PPO 的高斯探索只在主机仿真中生效，噪声作用于 tanh 之前。
 extern "C" int sample_policy(const settings* opt, int n, const float* cmds, const float* p,
                              const float* noise, float* obs, float* raw, float* rewards)
@@ -280,11 +377,11 @@ extern "C" int sample_policy(const settings* opt, int n, const float* cmds, cons
             current += e.motors[j].iq * e.motors[j].iq;
         }
         auto sq = [](float x) { return x * x; };
-        auto& h = e.history[e.tick % 16];
-        rewards[i] = .005f * (7.2f - 2.1f * tanhf(sq((e.real_v - e.cmd[0]) / .16f)) -
-                              1.35f * tanhf(sq((h.yaw_rate - e.cmd[1]) / .85f)) -
-                              1.9f * tanhf(sq(h.pitch / .19f)) - .85f * tanhf(sq((e.mem.x - e.s.x) / .1f)) -
-                              .55f * tanhf(sq(e.o[9] / .28f)) - .04f * current - .18f * change);
+        rewards[i] =
+            .005f * (7.2f - 2.1f * tanhf(sq((e.real_v - e.cmd[0]) / .16f)) -
+                     1.35f * tanhf(sq((e.physical_yaw_rate - e.cmd[1]) / .85f)) -
+                     1.9f * tanhf(sq(e.physical_pitch / .19f)) - .85f * tanhf(sq((e.mem.x - e.s.x) / .1f)) -
+                     .55f * tanhf(sq(e.o[9] / .28f)) - .04f * current - .18f * change);
         if(!e.advance(u))
         {
             rewards[i] -= 2.5f;

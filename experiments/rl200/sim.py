@@ -9,7 +9,7 @@ out = Path(os.environ["T"])
 lib = ct.CDLL(str(out / "plant.so"))
 ptr = ct.c_void_p
 num = ct.c_int
-lib.run.argtypes = [ptr, num, ptr, ptr, num, num, num, ptr, ptr]
+lib.run.argtypes = [ptr, num, ptr, ptr, num, num, num, ptr, ptr, ptr]
 lib.predict.argtypes = [ptr, num, num, num, ptr, ptr]
 lib.predict.restype = None
 
@@ -42,11 +42,11 @@ def config(
     return np.array(list(locals().values()), np.float32)
 
 
-def run(c, commands, p=None, d=19, w=24, flags=1, observations=False):
-    tr = np.empty((len(commands), 24), np.float32)
+def run(c, commands, p=None, d=19, w=24, flags=1, observations=False, noise=None):
+    tr = np.empty((len(commands), 33), np.float32)
     x = np.empty((len(commands), d), np.float32) if observations else None
     a = np.ascontiguousarray(commands, np.float32)
-    c = np.pad(c, (0, 17 - len(c))).astype("f")
+    c = np.pad(c, (0, 26 - len(c))).astype("f")
     if p is not None:
         p = np.ascontiguousarray(p, np.float32)
     n = lib.run(
@@ -59,6 +59,7 @@ def run(c, commands, p=None, d=19, w=24, flags=1, observations=False):
         flags,
         tr.ctypes.data,
         x.ctypes.data if observations else None,
+        noise.ctypes.data if noise is not None else None,
     )
     return (tr[:n], x[:n]) if observations else tr[:n]
 

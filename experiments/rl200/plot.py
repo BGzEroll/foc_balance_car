@@ -6,6 +6,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import font_manager
 
+from fields import SPEED
+
 font = Path.home() / ".local/share/fonts/NotoSansCJKsc-Regular.otf"
 if font.exists():
     font_manager.fontManager.addfont(str(font))
@@ -80,8 +82,8 @@ b = d["gpu555_g003_center_reverse"]
 l = d["lqi_reverse"]
 s = slice(160, 610)
 ax[2, 1].plot(b[s, 0], b[s, 1], color=gray, linestyle="--", label="指令", lw=1.2)
-ax[2, 1].plot(b[s, 0], b[s, 18], color=green, label="RL", lw=1.3)
-ax[2, 1].plot(l[s, 0], l[s, 18], color=red, label="LQI", lw=1.1)
+ax[2, 1].plot(b[s, 0], b[s, SPEED], color=green, label="RL", lw=1.3)
+ax[2, 1].plot(l[s, 0], l[s, SPEED], color=red, label="LQI", lw=1.1)
 ax[2, 1].set_ylabel("m/s")
 ax[2, 1].legend(
     loc="upper center", bbox_to_anchor=(0.8, 1.29), frameon=False, ncol=3, fontsize=8

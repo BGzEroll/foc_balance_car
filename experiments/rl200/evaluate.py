@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from fields import PITCH, SPEED, YAW_RATE
 from sim import calibrated, out, r15, run
 
 cfg = calibrated()
@@ -96,12 +97,14 @@ def gain(x, y):
 
 def metrics(t, case, n):
     alive = len(t) == n and np.isfinite(t).all() and not t[:, 23].any()
+    if t.shape[1] > 28:
+        alive = alive and not t[-1, 28:30].any()
     support = case.startswith(("support", "ride"))
     skip = 280 if support or case == "recovery" else 100
     b = t[skip:] if len(t) > skip else t
-    v, w = b[:, 18], b[:, 20]
+    v, w = b[:, SPEED], b[:, YAW_RATE]
     u, r = b[:, 1], b[:, 2]
-    p = b[:, 19]
+    p = b[:, PITCH]
     err = rms(v - u)
     ye = rms(w - r)
     vg = gain(u, v)
@@ -124,7 +127,7 @@ def metrics(t, case, n):
     dx = np.ptp(t[-200:, 17])
     do = np.ptp(t[-200:, 7])
     ok = np.flatnonzero(
-        np.convolve((abs(t[:, 19]) < 0.16).astype(int), np.ones(60), "valid") >= 60
+        np.convolve((abs(t[:, PITCH]) < 0.16).astype(int), np.ones(60), "valid") >= 60
     )
     recover = len(ok) > 0 and ok[0] <= 260
     full = (
@@ -160,7 +163,7 @@ def metrics(t, case, n):
         "odo": t[-1, 7] - t[0, 7],
         "brake_m": np.mean(brakes) if brakes else "",
         "brake_s": np.mean(times) if times else "",
-        "pitch_peak": abs(t[:, 19]).max(),
+        "pitch_peak": abs(t[:, PITCH]).max(),
         "pitch_rms": rms(p),
         "iq2": np.sum(iq**2) * 0.005,
         "sat": np.mean(abs(req) > 3.96),

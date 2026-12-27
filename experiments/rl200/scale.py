@@ -3,6 +3,7 @@
 import numpy as np
 
 from cem import scenario
+from fields import response_gain
 from sim import out, r15, run
 from support import objective
 
@@ -51,7 +52,7 @@ def score2(p, scenes):
                 z -= 7.0
         else:
             j = i % 2
-            gain = y[:, 1 + j] @ y[:, 18 + j] / max(0.01, y[:, 1 + j] @ y[:, 1 + j])
+            gain = response_gain(y, j)
             z -= 2 * min(abs(gain - 0.88), 1.0)
         cs.append(z)
     return np.mean(cs) + 0.15 * min(cs)

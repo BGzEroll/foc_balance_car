@@ -4,6 +4,7 @@ import argparse
 import json
 import time
 
+from fields import PITCH, SPEED, YAW_RATE
 from sim import calibrated, np, out, r15, run
 
 cfg = calibrated()
@@ -67,9 +68,9 @@ def scenario(r, k, level, n):
 
 
 def reward(t, n):
-    v = t[:, 18]
-    y = t[:, 20]
-    p = t[:, 19]
+    v = t[:, SPEED]
+    y = t[:, YAW_RATE]
+    p = t[:, PITCH]
     i = t[:, 13:15]
     cmd = t[:, 1]
     turn = t[:, 2]
