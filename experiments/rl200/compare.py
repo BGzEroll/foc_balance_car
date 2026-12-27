@@ -22,7 +22,7 @@ def wr(name, rows):
         w.writerows(rows)
 
 
-print("frames, missing", len(a), int(a.seq[-1]) + 1 - len(a))
+print("frames", len(a))
 for start in np.where((a.mode[1:] == 2) & (a.mode[:-1] == 1))[0] + 1:
     b = a[:start]
     i = np.where(b.mode == 0)[0][-1]

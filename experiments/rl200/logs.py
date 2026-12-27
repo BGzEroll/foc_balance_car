@@ -12,6 +12,8 @@ dtype = np.dtype(
 
 
 def read(folder):
+    if Path(folder).suffix == ".npz":
+        return np.load(folder)["a"].view(np.recarray)
     a = np.fromfile(Path(folder) / "data.bin", dtype=dtype).view(np.recarray)
     return a
 
