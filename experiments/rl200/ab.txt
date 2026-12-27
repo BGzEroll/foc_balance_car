@@ -1,0 +1,12 @@
+frames, missing 42830 28
+lift 15413 1.0709045 325.036 0.20888159 0.77164495 3.2308319 3.1090853 64.679957 exit 0.0 0.0
+lift 31189 1.0700608 314.995 0.20848335 0.7342458 3.091706 2.8429654 32.324961 exit 0.0 0.0
+l 19400 0 103 742 0.0
+r 19400 0 223 986 0.0
+A {'vbus': 8.15331, 'pitch_rms': 0.03937, 'speed_err': 0.032, 'speed_ripple': 0.02967, 'stop_pp': 0.00231, 'brake': 0.01427, 'stall_ms': 146.66667, 'yaw_err': 0.05534, 'req_rms': 0.17496, 'iq_rms': 0.31135, 'peak': 1.32903}
+B {'vbus': 8.15293, 'pitch_rms': 0.0364, 'speed_err': 0.036, 'speed_ripple': 0.0353, 'stop_pp': 0.00202, 'brake': 0.01809, 'stall_ms': 121.66667, 'yaw_err': 0.06069, 'req_rms': 0.17657, 'iq_rms': 0.30218, 'peak': 1.2626}
+incomplete pulse 41014 317
+incomplete pulse 42668 49
+A {'on': np.float32(0.18580636), 'off': np.float32(0.011294558), 'comp': np.float32(0.0), 'late': np.float32(0.01192467), 'travel': np.float32(5.0902367e-05)}
+B {'on': np.float32(0.18468028), 'off': np.float32(0.09444223), 'comp': np.float32(0.09285875), 'late': np.float32(0.011755282), 'travel': np.float32(5.4359436e-05)}
+max exit 0.0
