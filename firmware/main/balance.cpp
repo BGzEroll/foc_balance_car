@@ -226,6 +226,7 @@ namespace balance
         }
 
         constexpr uint64_t gamepad_timeout_us = 300000;
+        constexpr float capture_speed_limit_m_s = 0.35f;
         constexpr float manual_speed_m_s = 0.9f;
         constexpr float manual_yaw_rate_rad_s = 3.1415926536f;
 
@@ -233,7 +234,6 @@ namespace balance
         {
             state controller{};
             reference target{};
-            float speed_limit = 0.35f; // 起立接管后、摇杆参考接手前的速度参考上限，m/s
             output held_command{};
 
             uint64_t previous_imu_us = 0;
@@ -441,7 +441,6 @@ namespace balance
             }
 
             control.manual_control = true;
-            control.speed_limit = manual_speed_m_s;
 
             const bool input_fresh =
                 pad.connected && pad.neutral_seen && fresh(pad.received_us, now_us, gamepad_timeout_us);
@@ -599,8 +598,10 @@ namespace balance
                     {
                         update_reference(control, measured, pad, now_us, dt_s);
 
+                        const float speed_limit =
+                            control.manual_control ? manual_speed_m_s : capture_speed_limit_m_s;
                         const output command =
-                            update(measured, control.target, control.speed_limit, control.controller, dt_s);
+                            update(measured, control.target, speed_limit, control.controller, dt_s);
 
                         if(!isfinite(command.current_a[0]) || !isfinite(command.current_a[1]))
                         {
