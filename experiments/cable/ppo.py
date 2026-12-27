@@ -16,9 +16,11 @@ def sample(job):
     c, a = scene(seed, k, n, rev)
     eps = np.random.default_rng(seed + 310000000).normal(0, std, (n, 2)).astype("f")
     y, x, h = run(p, c, a, cfg, eps)
-    ok = status(y, n) == "time"
-    m = min(n - 1, len(y) if not ok else n - 1)
-    return y[:m], x[: m + 1], h[:m], eps[:m], not ok
+    # 最后一行只用来估计 V(s_T)。若第 T+1 次动作后的物理步才出现
+    # 接触或求解失败，不能倒算成本次轨迹的终止；到达 s_T 时的姿态退出仍有效。
+    m = min(n - 1, len(y))
+    terminal = status(y, n) != "time" and not (len(y) == n and y[-1, 39] in (1, 2))
+    return y[:m], x[: m + 1], h[:m], eps[:m], terminal
 
 
 def train(
@@ -125,11 +127,12 @@ def train(
         b = worlds if j % 5 != 4 else worlds // 2
         std = np.array([0.033, 0.023], "f") * (1 - 0.32 * j / iterations)
         a = time.monotonic()
+        weights = array()
         roll = pool.map(
             sample,
             [
                 (
-                    array0,
+                    weights,
                     cfg,
                     seed * 1000000 + j * worlds + i,
                     i + j * 11,
@@ -137,7 +140,6 @@ def train(
                     std,
                     rev,
                 )
-                for array0 in [array()]
                 for i in range(b)
             ],
             chunksize=2,
