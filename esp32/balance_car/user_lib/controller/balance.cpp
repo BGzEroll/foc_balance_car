@@ -225,6 +225,9 @@ namespace balance
             control.controller = state{};
             control.target = reference{};
             control.target.yaw_rad = measured.yaw_rad;
+            // 接管时从当前轮速开始，沿用 LQI 的速度参考动态回到零速。
+            if(control.capture_braking)
+                control.controller.speed_reference_m_s = measured.speed_m_s;
 
             portENTER_CRITICAL(&status_lock);
             requested_target = control.target;
