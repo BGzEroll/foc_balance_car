@@ -8,7 +8,7 @@ ESP32-S3 实车固件、MATLAB 控制器设计与实测记录，以及 FreeCAD�
 
 ## 双轮实时电流平台实验分支
 
-本分支采用双组 10 kHz MCPWM、约 50 µs 错相和每轮 10 kHz 电流环。默认上层沿用 LQI 与 Xbox，另可独立构建直接 Iq 接口或台架实验固件。查看[实测、时序和复现记录](experiments/realtime/README.md)及[上层部署预算](experiments/realtime/budget.md)。新底层本轮只做悬空台架验证。下方 main 落地记录对应原固件。
+本分支采用双组 10 kHz MCPWM、约 50 µs 错相和每轮 10 kHz 电流环。默认上层沿用 LQI 与 Xbox，另可独立构建直接 Iq 接口或台架实验固件。最新结果见[低速 DOB、端到端时序与实机回归](experiments/dob-20261227/README.md)。前一轮[实时架构基线](experiments/realtime/README.md)单独保留。新底层本轮只做悬空台架验证。下方 main 落地记录对应原固件。
 
 ## 实车手柄控制
 

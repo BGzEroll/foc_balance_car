@@ -1,6 +1,6 @@
 # ESP32-S3 实车固件
 
-固件工程为 `balance_car/`。本分支每轮 PWM 与电流环均为 10 kHz，默认沿用 200 Hz LQI、DOB 和 Xbox。直接 Iq 固件用 `-D DIRECT_IQ=ON`，台架固件用 `-D FOC_BENCH=ON`，两种都不运行 LQI 或目标电流 DOB 补偿。详见[三种构建与实测数据](../experiments/realtime/reproduce.md)。下面的历史哈希和落地实验对应原 main。
+固件工程为 `balance_car/`。本分支每轮 PWM 与电流环均为 10 kHz，默认沿用 200 Hz LQI、DOB 和 Xbox。直接 Iq 固件用 `-D DIRECT_IQ=ON`，台架固件用 `-D FOC_BENCH=ON`，两种都不运行 LQI。纯直接构建无扰动注入，台架默认关闭注入，可用 DOB 命令切换。默认 LQI 使用固定比例 0.65、上限 0.24 A 的补偿。新参数只在悬空状态验证。详见[三种构建与实测数据](../experiments/dob-20261227/experiment.md)。下面的历史哈希和落地实验对应原 main。
 
 运行中的倾角退出阈值为 **86°**，按车身相对竖直方向的总倾角判断（俯仰与横滚共同作用）。超过阈值后退出平衡并发送零电流。该阈值由原先的 45° 放宽，以允许大幅松杆制动；这是保护阈值，不代表 LQI 在 86° 附近已有实测稳定性保证。支撑板起立阶段采用独立的起立判据。
 
