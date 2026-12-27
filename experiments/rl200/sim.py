@@ -1,5 +1,8 @@
-import ctypes as ct, os, json
+import ctypes as ct
+import json
+import os
 from pathlib import Path
+
 import numpy as np
 
 out = Path(os.environ["T"])
@@ -12,7 +15,8 @@ lib.predict.restype = None
 
 
 def load(name="scene"):
-    assert lib.load(os.fsencode(out / (name + ".xml")))
+    if not lib.load(os.fsencode(out / (name + ".xml"))):
+        raise RuntimeError(name)
 
 
 load()
@@ -60,7 +64,7 @@ def run(c, commands, p=None, d=19, w=24, flags=1, observations=False):
 
 
 def r15():
-    data = json.loads((out / "r15.json").read_text())
+    data = json.loads(Path(__file__).with_name("r15.json").read_text())
     return np.concatenate(
         [
             np.array(v, np.float32).ravel()
@@ -103,7 +107,8 @@ if __name__ == "__main__":
 def calibrated():
     cfg = np.loadtxt(Path(__file__).with_name("chosen.txt"), dtype=np.float32)
     if not (out / "fitted.xml").exists():
-        import math, xml.etree.ElementTree as ET
+        import math
+        import xml.etree.ElementTree as ET
 
         m = ET.parse(out / "scene.xml")
         for side, name, a in [(1, "p", 1.071), (-1, "n", 0.961)]:

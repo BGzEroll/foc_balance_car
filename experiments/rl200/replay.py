@@ -1,8 +1,8 @@
 """编译真实控制任务的单步副本，仅替换板级 I/O 与事件循环。"""
 
-from pathlib import Path
 import subprocess as sp
 import tempfile
+from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
 main = root / "firmware/main"

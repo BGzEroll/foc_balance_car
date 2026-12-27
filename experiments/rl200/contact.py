@@ -1,6 +1,12 @@
-from calibrate import *
-from xml.etree import ElementTree as ET
+import csv
 import math
+from itertools import product
+from xml.etree import ElementTree as ET
+
+import numpy as np
+
+from calibrate import currents, lifts, moves, report, segment
+from sim import config, load, out
 
 b = segment(lifts[0], 220)
 
@@ -50,7 +56,22 @@ np.savetxt("chosen.txt", settings[None], fmt="%.7g")
 with open("validation.csv", "w") as f:
     w = csv.writer(f, lineterminator="\n")
     w.writerow(
-        "model case split pitch_rmse v_rmse iq_rmse capture_err capture_v peak range yaw_rmse tail replay_iq samples".split()
+        [
+            "model",
+            "case",
+            "split",
+            "pitch_rmse",
+            "v_rmse",
+            "iq_rmse",
+            "capture_err",
+            "capture_v",
+            "peak",
+            "range",
+            "yaw_rmse",
+            "tail",
+            "replay_iq",
+            "samples",
+        ]
     )
     for name in ["scene", "fitted"]:
         load(name)

@@ -1,10 +1,12 @@
 """在相同 4.2 模型上逐毫秒比较 CPU 与 Warp，单世界，按墙钟限占空比。"""
 
-import time, math, json
-import numpy as np
-import warp as wp
+import math
+import time
+
 import mujoco as mj
 import mujoco_warp as mw
+import numpy as np
+import warp as wp
 
 wp.config.quiet = True
 wp.init()

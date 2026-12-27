@@ -1,10 +1,11 @@
 from pathlib import Path
+
 import numpy as np
 
 fields = (
     ["seq", "us", "dt", "mode", "key"]
-    + "pitch rate yaw yr x v wl wr volt forward turn".split()
-    + [s + k for s in "lr" for k in "us req dist comp ref iq".split()]
+    + ["pitch", "rate", "yaw", "yr", "x", "v", "wl", "wr", "volt", "forward", "turn"]
+    + [s + k for s in "lr" for k in ["us", "req", "dist", "comp", "ref", "iq"]]
 )
 dtype = np.dtype(
     [(k, "<u4" if i < 5 or k.endswith("us") else "<f4") for i, k in enumerate(fields)]

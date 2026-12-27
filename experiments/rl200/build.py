@@ -1,10 +1,13 @@
 """生成只含碰撞几何的模型，编译并链接本机 MuJoCo，离线重用固件控制周期。"""
 
-import os, subprocess as sp, sys
-from pathlib import Path
+import subprocess as sp
+import sys
 import xml.etree.ElementTree as ET
+from pathlib import Path
+
 import mujoco
-from replay import extract, root, main
+
+from replay import extract, main, root
 
 here = Path(__file__).resolve().parent
 out = Path(sys.argv[1]).resolve()

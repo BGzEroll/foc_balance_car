@@ -1,8 +1,10 @@
 """按连续 MCU 序号和命令边沿切段，不将序列缺口计为过零。"""
 
-import sys, csv
+import csv
+import sys
 from pathlib import Path
-from logs import read, np
+
+from logs import np, read
 
 a = read(sys.argv[1])
 
@@ -63,22 +65,22 @@ for idx, k in enumerate(groups(np.where(a.key == 109)[0])):
     req = np.column_stack([b.lreq, b.rreq])
     brake = np.mean([abs(b.x[j + 80] - b.x[j]) for j in [420, 730]])
     runs.append(
-        dict(
-            group="ABBA"[idx] if idx < 4 else "BA"[idx - 4],
-            start=int(b.seq[0]),
-            vbus=b.volt.mean(),
-            pitch_rms=rms(b.pitch),
-            speed_err=rms((b.v - b.forward)[move]),
-            speed_ripple=np.std((b.v - b.forward)[move]),
-            stop_pp=np.ptp(b.x[stop]),
-            brake=brake,
-            stall_ms=5
+        {
+            "group": "ABBA"[idx] if idx < 4 else "BA"[idx - 4],
+            "start": int(b.seq[0]),
+            "vbus": b.volt.mean(),
+            "pitch_rms": rms(b.pitch),
+            "speed_err": rms((b.v - b.forward)[move]),
+            "speed_ripple": np.std((b.v - b.forward)[move]),
+            "stop_pp": np.ptp(b.x[stop]),
+            "brake": brake,
+            "stall_ms": 5
             * ((abs(b.v) < 0.01) & (abs(b.forward) == np.float32(0.048))).sum(),
-            yaw_err=rms(b.yr - b.turn),
-            req_rms=rms(req),
-            iq_rms=rms(iq),
-            peak=abs(iq).max(),
-        )
+            "yaw_err": rms(b.yr - b.turn),
+            "req_rms": rms(req),
+            "iq_rms": rms(iq),
+            "peak": abs(iq).max(),
+        }
     )
 wr("paired", runs)
 for g in "AB":
@@ -104,17 +106,17 @@ for idx, k in enumerate(groups(np.where(a.key == 122)[0])):
             c = q[side + "comp"]
             assert (r[start:] == 0).all()
             z.append(
-                dict(
-                    group="ABBAAB"[idx],
-                    seq=int(q.seq[0]),
-                    side=side,
-                    amp=r[0],
-                    on=rms(m[5:start]),
-                    off=rms(m[start : start + 7]),
-                    comp=rms(c[start : start + 7]),
-                    late=rms(m[-20:]),
-                    travel=np.ptp(q.x),
-                )
+                {
+                    "group": "ABBAAB"[idx],
+                    "seq": int(q.seq[0]),
+                    "side": side,
+                    "amp": r[0],
+                    "on": rms(m[5:start]),
+                    "off": rms(m[start : start + 7]),
+                    "comp": rms(c[start : start + 7]),
+                    "late": rms(m[-20:]),
+                    "travel": np.ptp(q.x),
+                }
             )
 wr("zero", z)
 for g in "AB":

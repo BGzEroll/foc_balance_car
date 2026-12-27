@@ -1,7 +1,11 @@
 """在本地保留完整流，在 Git 保留成对段、起立段和重算输入。"""
 
-from logs import *
 import os
+from pathlib import Path
+
+import numpy as np
+
+from logs import read
 
 t = Path(os.environ["T"])
 a = read(t / "ab1")

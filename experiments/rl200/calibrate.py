@@ -1,8 +1,13 @@
 """第一段起立及第一组低速用于拟合。第二段和最后一组只用于留出评价。"""
 
-from sim import *
-import logs, csv
+import csv
 from itertools import product
+from pathlib import Path
+
+import numpy as np
+
+import logs
+from sim import config, run
 
 a = logs.read(Path(__file__).with_name("ground.npz"))
 lifts = np.where((a.mode[1:] == 1) & (a.mode[:-1] == 0))[0] + 1
@@ -61,7 +66,17 @@ if __name__ == "__main__":
             np.max(abs(b.liq)),
             np.ptp(b.x),
         )
-    cols = "pitch_rmse v_rmse iq_rmse capture_error transfer_v iq_peak range yaw_rate_rmse tail_offset".split()
+    cols = [
+        "pitch_rmse",
+        "v_rmse",
+        "iq_rmse",
+        "capture_error",
+        "transfer_v",
+        "iq_peak",
+        "range",
+        "yaw_rate_rmse",
+        "tail_offset",
+    ]
     grid = []
     for strength, mu, lag, imu, cog, fr in product(
         [0.91, 1.03, 1.12],
