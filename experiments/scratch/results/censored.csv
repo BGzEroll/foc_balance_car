@@ -1,0 +1,11 @@
+name,policy,key,event,seq,received,expected,active
+fresh1,fresh1,D,1,139261,166,170,166
+fresh1,fit2,W,2,178049,100,100,100
+fresh1,fit2,K,2,190384,326,340,326
+fresh2,fresh2,k,5,47390,340,340,340
+fresh2,mlp,w,0,127948,120,120,120
+fresh3,fresh3,p,2,26013,18,18,18
+fresh3,fresh3,K,0,35507,340,340,340
+fresh3,fresh3,P,4,67866,14,14,14
+fresh3,fresh3,G,4,84658,320,320,320
+fresh3,fresh3,d,0,92872,168,170,168
