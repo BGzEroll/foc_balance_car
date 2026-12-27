@@ -51,16 +51,17 @@ def reconstruct(a):
     return np.clip(x, -5, 5)
 
 
-p = np.load("policy555.npy")
-data = np.load("board.npz")
-for k in data.files:
-    if not k.startswith("actor555"):
-        continue
-    t = data[k].view(np.recarray)
-    gap = np.where(np.diff(t.seq) != 1)[0]
-    if len(gap):
-        t = t[: gap[0] + 1]
-    err = abs(python_act(p, reconstruct(t)) - np.column_stack((t.act_l, t.act_r)))
-    print(k, len(t), err.max(), np.mean(err))
-    assert err.max() < 0.0001
-    assert np.all(-t.lreq[1:] == t.act_l[:-1]) and np.all(t.rreq[1:] == t.act_r[:-1])
+if __name__ == "__main__":
+    p = np.load("policy555.npy")
+    data = np.load("board.npz")
+    for k in data.files:
+        if not k.startswith("actor555"):
+            continue
+        t = data[k].view(np.recarray)
+        gap = np.where(np.diff(t.seq) != 1)[0]
+        if len(gap):
+            t = t[: gap[0] + 1]
+        err = abs(python_act(p, reconstruct(t)) - np.column_stack((t.act_l, t.act_r)))
+        print(k, len(t), err.max(), np.mean(err))
+        assert err.max() < 0.0001
+        assert np.all(-t.lreq[1:] == t.act_l[:-1]) and np.all(t.rreq[1:] == t.act_r[:-1])

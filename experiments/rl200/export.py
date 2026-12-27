@@ -9,13 +9,13 @@ from evaluate import actor, scenario
 from sim import lib, out, run
 
 
-def python_act(weights, x):
+def python_act(weights, x, width=24):
     x = x.astype("f")
     flip = np.ones(19, "f")
     flip[[0, 3, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 18]] = -1
     h = np.concatenate((x, x * flip))
     start = 0
-    for a, b in [(19, 24), (24, 24), (24, 2)]:
+    for a, b in [(19, width), (width, width), (width, 2)]:
         m = weights[start : start + a * b].reshape(b, a)
         start += a * b
         h = h @ m.T + weights[start : start + b]
