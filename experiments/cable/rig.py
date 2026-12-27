@@ -15,10 +15,17 @@ root = Path(__file__).resolve().parent
 s = root.parent / "scratch"
 main = out / "lab/main"
 name = sys.argv[1]
+gamepad = "--gamepad" in sys.argv
 p, cfg = model(name)
 assert cfg.dim in (20, 22, 26) and cfg.mirror and cfg.direct and not cfg.clear
 subprocess.run(
-    [sys.executable, s / "deploy.py", "holdbrake.npy", "m1v/best.npy", "--brake"],
+    [
+        sys.executable,
+        s / "deploy.py",
+        "holdbrake.npy",
+        "m1v/best.npy",
+        "--gamepad" if gamepad else "--brake",
+    ],
     check=True,
 )
 
@@ -63,18 +70,26 @@ np.save(out / "vectors.npy", x)
 (main / "test.h").write_text(
     "constexpr float sequence[][expnet::dim]={" + ",".join(dump(a) for a in x) + "};"
 )
-edit("main.cpp", '#include "vectors.h"', '#include "vectors.h"\n#include "test.h"')
-f = main / "main.cpp"
-text = f.read_text()
-i = text.index("scratch::predict")
-j = text.index(";", i) + 1
-f.write_text(
-    text[:i]
-    + "if(id==2)cable::predict(expnet::nets[id],expnet::dim,sequence[i],mem.h,z);else "
-    + text[i:]
-)
-edit("main.cpp", "jm+-bf<>", "LRUVXYZMjm+-bf<>")
-edit("balance.cpp", "owner = lab::unified ? 2 : 0;", "owner = 2;")
+if gamepad:
+    # 手柄试驾固定使用新策略槽位，沿用无串口运动入口的手柄模板。
+    edit(
+        "weights.h",
+        "inline uint32_t selected=1;",
+        "inline constexpr uint32_t selected=2;",
+    )
+else:
+    edit("main.cpp", '#include "vectors.h"', '#include "vectors.h"\n#include "test.h"')
+    f = main / "main.cpp"
+    text = f.read_text()
+    i = text.index("scratch::predict")
+    j = text.index(";", i) + 1
+    f.write_text(
+        text[:i]
+        + "if(id==2)cable::predict(expnet::nets[id],expnet::dim,sequence[i],mem.h,z);else "
+        + text[i:]
+    )
+    edit("main.cpp", "jm+-bf<>", "LRUVXYZMjm+-bf<>")
+    edit("balance.cpp", "owner = lab::unified ? 2 : 0;", "owner = 2;")
 edit(
     "balance.cpp",
     "static scratch::memory state{};",
@@ -96,21 +111,22 @@ text = (
     + text[i:]
 )
 f.write_text(text)
-edit(
-    "balance.cpp",
-    "float il = 0, ir = 0;",
-    """float il=0,ir=0;
-    if(control.active && tick>=80){
-      const unsigned k=tick-80;
-      if((op=='L'||op=='R')&&k<220) lab::forward=op=='L'?-.15f:.15f;
-      if((op=='U'||op=='V')&&k<120) lab::forward=op=='U'?-.10f:.10f;
-      if((op=='X'||op=='Y')&&k<118){
-        lab::forward=op=='X'?-.095f:.095f;
-        if(k>=24&&k<100)lab::turn=op=='X'?-.38f:.38f;
-      }
-      if((op=='Z'||op=='M')&&k<200)lab::forward=(op=='Z'?1.f:-1.f)*(k<100?-.12f:.12f);
-    }""",
-)
+if not gamepad:
+    edit(
+        "balance.cpp",
+        "float il = 0, ir = 0;",
+        """float il=0,ir=0;
+        if(control.active && tick>=80){
+          const unsigned k=tick-80;
+          if((op=='L'||op=='R')&&k<220) lab::forward=op=='L'?-.15f:.15f;
+          if((op=='U'||op=='V')&&k<120) lab::forward=op=='U'?-.10f:.10f;
+          if((op=='X'||op=='Y')&&k<118){
+            lab::forward=op=='X'?-.095f:.095f;
+            if(k>=24&&k<100)lab::turn=op=='X'?-.38f:.38f;
+          }
+          if((op=='Z'||op=='M')&&k<200)lab::forward=(op=='Z'?1.f:-1.f)*(k<100?-.12f:.12f);
+        }""",
+    )
 subprocess.run(
     [
         "clang-format",

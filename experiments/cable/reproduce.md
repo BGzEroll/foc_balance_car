@@ -81,3 +81,7 @@ PPO 切片 128 拍，使用真实片段初始隐状态，两个镜像各 32 维�
 在 ESP-IDF 6.1.1 环境用上级实验的 sdkconfig，按照 [scratch 构建说明](../scratch/reproduce.md)生成独立副本，工程版本使用对应批次。固件标定会转轮，必须先确认现场。rig.py 只生成单独的实验副本。使用 ../scratch/capture.py，v 发送冻结序列验证，s 查询，待机 1 选原 holdbrake，2 选新策略，u 或居中 RB 从支撑首拍由所选网络接管；l 为 LB，x 紧急关断。L/R、U/V、X/Y、Z/M 为显式 MCU 实验序列，K 为低速序列。脚本输入期间以 MCU 指令为准，保留停止链。禁止把实验副本留车作日常手柄版。没有自动发运动的固件。
 
 本机完整记录在仓库根 local-artifacts/cable，包括 cable0、cableA、cableB、cableC、cableD、repeat、restored、initial 和每个训练作业的目录。使用 T 指向原始目录执行 `python ground.py cable0 cableA cableB cableC cableD repeat`、`python checks.py real`、`python pack.py`。随后 report.py 和 plots.py 在独立仓库即可执行。恢复记录的 app 哈希和开工前逐字节读回一致，未改 NVS。真实手柄没有新打杆输入，无法独立评价无线端到端时延。
+
+### 候选 C 手柄试驾版
+
+在上述独立目录准备完成后运行 `python rig.py catch/g008.npy --gamepad`，用项目版本 `c-pad` 构建。此版上电标定后待机，固定槽位 2，居中按 RB 由候选 C 从起立首拍独立控制，LB 停止。保留 ±0.60 m/s、±120°/s 和原 3% 死区。串口仅保留遥测、s 查询和 x 急停。省略 `--gamepad` 仍生成上文的双槽实验副本。
