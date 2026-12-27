@@ -104,7 +104,7 @@ namespace motor
                     int raw;
                     ESP_ERROR_CHECK(adc_oneshot_read(handle, ch, &raw));
                 }
-                // S3 RTC ADC1 连续供电。三个放大器等待字段从 10 改为 1。
+                // S3 RTC ADC1 连续供电。三个放大器等待字段均为 1。
                 // SAR 分频字段 0 配合 sample cycle 2，固定采用两次连续转换。
                 adc_ll_set_sar_clk_div(ADC_UNIT_1, 0);
                 SENS.sar_amp_ctrl1.val = 0x10001;
@@ -136,15 +136,7 @@ namespace motor
                 }
             }
 
-            /**
-             * @brief 在 MCPWM ISR 内采集一个 ADC1 通道
-             *
-             * @param[in] channel ADC 通道
-             * @param[out] raw 原始 ADC 值
-             *
-             * @return true 转换完成
-             * @return false ADC 忙或转换超时
-             */
+            // 分开启动和取数，允许在两次 SAR 转换期间计算验窗所需的时间戳。
             inline bool begin(adc_channel_t channel)
             {
                 const uint32_t idle = esp_cpu_get_cycle_count();
@@ -302,7 +294,7 @@ namespace motor
 
             uint32_t fault = 0;
             /**
-             * @brief 获取当前 32 位微秒时间
+             * @brief 获取用于短间隔模减的 32 位微秒时间
              *
              * @return 当前微秒计数
              */
@@ -434,6 +426,7 @@ namespace motor
              * @brief 读取最新电机电流采样快照
              *
              * @param[in] index 电机索引
+             * @param[in] seen 已处理的最后一个采样序号
              * @param[out] out 采样数据
              *
              * @return true 数据一致
@@ -1122,7 +1115,6 @@ namespace motor
             }
         } // namespace foc
 
-        constexpr uint32_t encoder_timeout_us = 1500;
         constexpr uint32_t wait_timeout_us = 10000000;
         constexpr uint32_t align_gap_us = 2000000;
         constexpr uint32_t align_lock_us = 200000;
@@ -1173,8 +1165,6 @@ namespace motor
         uint32_t sensor_ok = 0;
         uint32_t ready = 0;
 
-        constexpr uint32_t control_timeout_us = 20000;
-
         uint32_t command_time_us = 0;
         uint32_t command_watchdog_enabled = 0;
 
@@ -1218,7 +1208,7 @@ namespace motor
         bool fresh(const sensor::encoder_data& encoder, uint64_t now64)
         {
             return encoder.timestamp_us != 0 && now64 >= encoder.timestamp_us &&
-                   now64 - encoder.timestamp_us <= encoder_timeout_us;
+                   now64 - encoder.timestamp_us <= sensor::encoder_timeout_us;
         }
 
         /**
@@ -1475,7 +1465,6 @@ namespace motor
         /**
          * @brief 唯一的 Sensor 与双电机 FOC 控制任务
          *
-         * @param[in] arg 未使用
          */
         void task(void*)
         {
@@ -1550,7 +1539,7 @@ namespace motor
                    __atomic_load_n(&command_watchdog_enabled, __ATOMIC_ACQUIRE) != 0)
                 {
                     const auto stamp = __atomic_load_n(&command_time_us, __ATOMIC_ACQUIRE);
-                    if(int32_t(now - stamp) > int32_t(control_timeout_us))
+                    if(int32_t(now - stamp) > int32_t(motor::command_timeout_us))
                     {
                         pwm::trip(fault_code::command_timeout);
                     }

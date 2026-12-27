@@ -66,8 +66,6 @@ namespace balance
         constexpr float max_tilt_rad = 1.5009831567f; // 86°，允许松杆制动时的大倾角。
 
         constexpr uint64_t imu_timeout_us = 20000;
-        constexpr uint64_t encoder_timeout_us = 1500;
-        constexpr uint64_t control_timeout_us = 20000;
 
         constexpr uint32_t arm_samples = 40;
 
@@ -226,10 +224,7 @@ namespace balance
         {
             return timestamp_us != 0 && now_us >= timestamp_us && now_us - timestamp_us <= timeout_us;
         }
-    } // namespace
 
-    namespace
-    {
         constexpr uint64_t gamepad_timeout_us = 300000;
         constexpr float manual_speed_m_s = 0.9f;
         constexpr float manual_yaw_rate_rad_s = 3.1415926536f;
@@ -518,17 +513,17 @@ namespace balance
 
                 const bool fresh_data =
                     fresh(sensors.imu.timestamp_us, now_us, imu_timeout_us) &&
-                    fresh(sensors.left_encoder.timestamp_us, now_us, encoder_timeout_us) &&
-                    fresh(sensors.right_encoder.timestamp_us, now_us, encoder_timeout_us);
-                const uint64_t dt_us = control.previous_imu_us == 0 ? 5000
+                    fresh(sensors.left_encoder.timestamp_us, now_us, sensor::encoder_timeout_us) &&
+                    fresh(sensors.right_encoder.timestamp_us, now_us, sensor::encoder_timeout_us);
+                const uint64_t dt_us = control.previous_imu_us == 0 ? sensor::imu_period_us
                                        : sensors.imu.timestamp_us > control.previous_imu_us
                                            ? sensors.imu.timestamp_us - control.previous_imu_us
                                            : 0;
 
-                if(dt_us == 0 || !fresh_data || dt_us > control_timeout_us)
+                if(dt_us == 0 || !fresh_data || dt_us > motor::command_timeout_us)
                 {
-                    if(control.active && dt_us <= control_timeout_us &&
-                       fresh(control.last_control_us, now_us, control_timeout_us) &&
+                    if(control.active && dt_us <= motor::command_timeout_us &&
+                       fresh(control.last_control_us, now_us, motor::command_timeout_us) &&
                        fresh(sensors.imu.timestamp_us, now_us, imu_timeout_us))
                     {
                         // 短时迟到保持上一有效电流，不清除积分和停车位置。
@@ -538,7 +533,7 @@ namespace balance
                     {
                         standby(control);
 
-                        if(dt_us > control_timeout_us)
+                        if(dt_us > motor::command_timeout_us)
                         {
                             attitude::reset();
                             control.previous_imu_us = 0;

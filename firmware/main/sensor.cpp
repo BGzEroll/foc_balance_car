@@ -489,7 +489,6 @@ namespace
 } // namespace
 namespace sensor
 {
-    constexpr uint32_t imu_period_us = 5000;
     namespace
     {
         constexpr uint64_t i2c_timeout_us = 2000;

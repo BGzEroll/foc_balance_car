@@ -3,6 +3,9 @@
 
 namespace sensor
 {
+    constexpr uint32_t imu_period_us = 5000;
+    constexpr uint32_t encoder_timeout_us = 1500;
+
     struct encoder_data
     {
         uint64_t timestamp_us = 0;
@@ -29,7 +32,6 @@ namespace sensor
     };
 
     bool init();
-
     void poll(bool allow_recovery);
     // 仅供 sensor 所属任务调用。
     void set_motor_current(uint8_t index, float encoder_signed_iq_a);

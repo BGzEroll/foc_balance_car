@@ -657,7 +657,7 @@ namespace attitude
 
         const float dt = previous_attitude_us
                              ? static_cast<float>(imu.timestamp_us - previous_attitude_us) * 1.0e-6f
-                             : 0.005f;
+                             : sensor::imu_period_us * 1.0e-6f;
 
         if(!(dt > 0.0f) || !isfinite(dt))
         {
