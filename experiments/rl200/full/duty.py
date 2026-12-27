@@ -1,12 +1,11 @@
 """统计串行、同步到主机的工作区间。GPU 实际忙时间小于等于包含主机调度的同步时间。"""
 
-import os
 from pathlib import Path
 
 import numpy as np
 
 for k in ["initial", "audit", "1451"]:
-    a, b = np.loadtxt(Path(os.environ["T"]) / (k + ".time")).T
+    a, b = np.load(Path(__file__).with_name("timing.npz"))[k].T
     cost = np.cumsum(b - a)
     print(
         k,
