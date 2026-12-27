@@ -2,7 +2,7 @@
 
 基于 ESP32-S3 的两轮平衡车。小车从支撑板自主起立，使用 Xbox BLE 手柄控制行驶和转向，松杆后制动并保持平衡。仓库包含固件、PCB、FreeCAD 装配、控制器设计和仿真模型。
 
-本分支的[200 Hz 无教师策略与地面验证](experiments/rl200/README.md)包含连续起立修复、零电流 DOB 对照和实车记录。默认固件仍使用修复后的 LQI。
+本分支的[200 Hz 全参数强化学习与地面复测](experiments/rl200/full/README.md)记录了两批部署、双侧起立和新盲测。另见[原 555 实验](experiments/rl200/README.md)。默认固件仍使用修复后的 LQI。
 
 ![整车轴测图](mechanical/images/档案_整车轴测图.png)
 
