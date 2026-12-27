@@ -19,9 +19,10 @@ namespace
     };
     struct variation
     {
-        float load=1,order_l=14,order_r=14,phase_r=0,noise_w=0,stiction=0,asymmetry=0,vibration=0,reserved[2]{};
+        float load = 1, order_l = 14, order_r = 14, phase_r = 0, noise_w = 0, stiction = 0, asymmetry = 0,
+              vibration = 0, stick_gain = 0, rolling = 0;
     } motor_domain;
-    bool scratch_domain=false;
+    bool scratch_domain = false;
     struct drive
     {
         float iq = 0, dist = 0, z1 = 0, z2 = 0, prev = 0, queue[16]{}, target = 0;
@@ -58,12 +59,23 @@ namespace
                 iq = next;
             }
             float t = 14 * theta + (i ? -1 : 1) * c.phase;
-            if(scratch_domain)t=(i?motor_domain.order_r:motor_domain.order_l)*theta+(i?motor_domain.phase_r:c.phase);
+            if(scratch_domain)
+            {
+                t = (i ? motor_domain.order_r : motor_domain.order_l) * theta +
+                    (i ? motor_domain.phase_r : c.phase);
+            }
             float cog = c.cog * (.13f * sinf(t) + .08f * sinf(2 * t + .65f) + .035f * sinf(6 * t));
-            if(scratch_domain){
-                const float slide=tanhf(omega*8);
-                const float friction=(c.friction*(1+motor_domain.asymmetry*slide)+motor_domain.stiction*expf(-fabsf(omega)*2))*slide;
-                return kt*(mean*c.strength*(i?1:c.left_gain)-cog-friction-.001f*omega);
+            if(scratch_domain)
+            {
+                const float slide = tanhf(omega * 8);
+                const float available = mean * c.strength * (i ? 1 : c.left_gain) - cog - .001f * omega;
+                const float maximum = c.friction * (1 + motor_domain.asymmetry * slide) +
+                                      motor_domain.stiction * expf(-fabsf(omega) * 2);
+                // 离散库仑接触，在静摩擦范围内抵消相对运动的驱动力。
+                float friction = motor_domain.stick_gain > 0
+                                     ? clamp(available + motor_domain.stick_gain * omega, -maximum, maximum)
+                                     : maximum * slide;
+                return kt * (available - friction);
             }
             return kt * (mean * c.strength * (i ? 1 : c.left_gain) - cog - c.friction * tanhf(omega * 8) -
                          .001f * omega);
@@ -182,10 +194,12 @@ namespace
             s.roll += c.roll_offset;
             s.wl = history[tick % 16].wl;
             s.wr = history[tick % 16].wr;
-            if(scratch_domain){
-                s.wl+=motor_domain.noise_w*sinf(.071f*tick+c.phase);
-                s.wr+=motor_domain.noise_w*sinf(.067f*tick+motor_domain.phase_r);
-                s.rate+=motor_domain.vibration*(fabsf(motors[0].iq)+fabsf(motors[1].iq))*sinf(.19f*tick+c.phase);
+            if(scratch_domain)
+            {
+                s.wl += motor_domain.noise_w * sinf(.071f * tick + c.phase);
+                s.wr += motor_domain.noise_w * sinf(.067f * tick + motor_domain.phase_r);
+                s.rate += motor_domain.vibration * (fabsf(motors[0].iq) + fabsf(motors[1].iq)) *
+                          sinf(.19f * tick + c.phase);
             }
             auto wheel = [&](double a)
             { return c.quant ? round(a * 4096 / (2 * M_PI)) * (2 * M_PI / 4096) : a; };
@@ -227,13 +241,28 @@ namespace
                     d->ctrl[j] = motors[j].tick(u[j], d->qvel[j + 6], d->qpos[j + 7], j, tick, c);
                 }
                 d->xfrc_applied[6] = c.drag + ((time >= c.hit_s && time < c.hit_s + .04f) ? c.hit : 0);
+                if(scratch_domain && motor_domain.rolling > 0)
+                {
+                    // 轮地滚阻为对车轮的外力矩，不能并入有反作用力的电机轴摩擦。
+                    for(int j = 0; j < 2; j++)
+                    {
+                        const double tau = -motor_domain.rolling * tanh((d->qvel[6 + j] + d->qvel[4]) * 10);
+                        for(int k = 0; k < 3; k++)
+                        {
+                            d->xfrc_applied[(2 + j) * 6 + 3 + k] = tau * d->xmat[9 + 3 * k + 1];
+                        }
+                    }
+                }
                 mj_step(m, d);
                 ++tick;
                 time = tick * .001f;
                 sense();
             }
             auto& h = history[tick % 16];
-            if(scratch_domain)return isfinite(real_x)&&!d->warning[mjWARN_BADQACC].number;
+            if(scratch_domain)
+            {
+                return isfinite(real_x) && !d->warning[mjWARN_BADQACC].number;
+            }
             return abs(h.pitch) < 1.37f && abs(h.roll) < .85f && d->qpos[2] < .15 && isfinite(real_x) &&
                    !d->warning[mjWARN_BADQACC].number;
         }
