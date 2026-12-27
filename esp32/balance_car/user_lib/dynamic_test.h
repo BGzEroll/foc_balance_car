@@ -69,8 +69,8 @@ namespace dynamic_test
     inline void counters()
     {
         using namespace timing;
-        printf("DIAG %llu %u\n",active_poll,merged);
-        printf("COST %llu %llu %u %d %d\n",adc_cycles,observer_cycles,observer_n,phase_min,phase_max);
+        printf("DIAG %llu %u\n", active_poll, merged);
+        printf("COST %llu %llu %u %d %d\n", adc_cycles, observer_cycles, observer_n, phase_min, phase_max);
         printf("RT %u %llu %u %llu %llu\n", duration, isr_cycles, loops, foc_cycles, poll_cycles);
         printf("PHASE %u %u %u\n", floor_ticks, overwritten[0], overwritten[1]);
         printf("TRACE %u %u %u %u %u %u %.7g %.7g %.7g\n", deadline, min_margin, encoder_changes[0],
@@ -160,10 +160,10 @@ namespace dynamic_test
                 v = {};
             timing::imu_samples = timing::loops = timing::isr_cycles = timing::foc_cycles =
                 timing::poll_cycles = 0;
-            timing::adc_cycles=timing::observer_cycles=timing::observer_n=timing::irq_clock=0;
-            timing::active_poll=timing::merged=0;
-            timing::phase_min=4000;
-            timing::phase_max=-4000;
+            timing::adc_cycles = timing::observer_cycles = timing::observer_n = timing::irq_clock = 0;
+            timing::active_poll = timing::merged = 0;
+            timing::phase_min = 4000;
+            timing::phase_max = -4000;
             timing::gyro = timing::acc = timing::angle = timing::max_pitch = 0;
             timing::overwritten[0] = timing::overwritten[1] = timing::deadline = 0;
             timing::min_margin = 8000;

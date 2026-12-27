@@ -12,11 +12,10 @@ namespace motor_observer
 
         float tracking_bandwidth_rad_s() const
         {
-            // Quiet at rest; recover the measured dynamic response by 0.5 rad/s.
-            // Continuous scheduling keeps the observer states intact at reversals.
-            const auto &p=dob::params;
+            // 三个极点一起移动，换向时不重置观测器状态。
+            const auto &p = dob::params;
             const float moving = fminf(fabsf(speed_rad_s) / p.transition, 1.0f);
-            return 6.28318530718f*(p.quiet_hz+(p.moving_hz-p.quiet_hz)*moving);
+            return 6.28318530718f * (p.quiet_hz + (p.moving_hz - p.quiet_hz) * moving);
         }
 
         void update(float delta_rad, float dt, float acceleration_rad_s2, float bandwidth_rad_s)
@@ -29,9 +28,8 @@ namespace motor_observer
             const float pole = 1.0f / (1.0f + bandwidth_rad_s * dt);
             const float step = 1.0f - pole;
             angle_error_rad = pole * pole * pole * residual;
-            speed_rad_s += acceleration * dt +
-                (1.5f * step * step * (1.0f + pole) / dt) * residual;
+            speed_rad_s += acceleration * dt + (1.5f * step * step * (1.0f + pole) / dt) * residual;
             disturbance_rad_s2 += (step * step * step / (dt * dt)) * residual;
         }
     };
-}
+} // namespace motor_observer

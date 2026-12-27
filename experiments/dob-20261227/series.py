@@ -145,3 +145,43 @@ def regression():
     yield trial('endurance',0,.30,-.30,4,115000,0,200,3000,16)
     yield 'SYNC'
     yield 'LOSS'
+
+def edge_scan():
+    yield config(0)
+    for j,t in enumerate((1600,1440,1520,1680,1760,1840,1920,1600)):
+        yield 'PHASE '+str(t)
+        yield trial(f'hist{t}_{j}',14,0,0,1,3000,1)
+    yield 'SYNC'
+
+def matched():
+    for rep in range(2):
+        sign=1 if rep==0 else -1
+        for n,amp in enumerate([.1,.15,.2]):
+            # 两种无补偿对照取前轮数据决定的相近峰值和平台电流。
+            levels=[(2,amp),(0,[.23,.32,.36][n]),(1,amp),(0,amp),(0,[.20,.29,.31][n])]
+            for j,(arm,u) in enumerate(levels[::sign]):
+                yield config(*arms[arm])
+                yield trial(f'pair{rep}_{n}_{j}',16,sign*u,-sign*u,1,3300,30)
+    yield 'SYNC'
+
+def placement():
+    # 同一目标周期，核对任务异步定时和等待最新 ESKF 发布两条调用路径。
+    yield config(0)
+    for us in [0,3000]:
+        for w in [11,15]:
+            yield trial(f'sync{us}_{w}',w,.30,-.30,1,3900,1,200,us,16)
+
+def spatial():
+    for n in range(2):
+        for sign in (1,-1):
+            for j in (0,2):
+                yield config(*arms[j])
+                yield trial(f'space{j}_{n}_{sign}',4,1.35*sign,-1.35*sign,1,5600,51)
+
+def inertia_check():
+    for rep,sign in enumerate((1,-1)):
+        for b in ([400,440,420] if rep==0 else [420,440,400]):
+            yield config(65,.24,25,65,.5,b)
+            yield trial(f'ic{rep}_{b}_v',4,.3*sign,-.3*sign,1,3200,34)
+            yield trial(f'ic{rep}_{b}_r',5,.7*sign,-.7*sign,1,2500,25)
+    yield 'SYNC'

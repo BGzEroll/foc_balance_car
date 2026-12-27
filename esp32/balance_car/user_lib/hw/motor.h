@@ -98,6 +98,6 @@ namespace motor
     bool outputs_forced_low();
     int phase_error_ticks();
     bool get_info(foc_info &snapshot);
-}
+} // namespace motor
 
 #endif

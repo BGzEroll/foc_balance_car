@@ -100,12 +100,20 @@ class Board:
             self.send(row)
             self.wait(row.split()[0]+' ')
             return
+        if row=='RES':
+            self.send('RES')
+            self.wait('Shared interrupts:')
+            return
         if row=='SYNC':
             self.sync()
             return
         if row=='OFF':
             self.send('ABORT');self.wait('END aborted')
             self.send('OUTPUT');assert 'forced_low=1' in self.wait('OUTPUT ')
+            return
+        if row=='PROFILE':
+            self.send('PROFILE')
+            self.wait('END profile',5)
             return
         if row=='LOSS':
             self.send('LOSS')

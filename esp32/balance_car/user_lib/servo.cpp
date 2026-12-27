@@ -7,6 +7,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#ifdef FOC_BENCH
+#include "low.h"
+#endif
+
 namespace servo
 {
     namespace
@@ -73,13 +77,17 @@ namespace servo
                 next.bus_us = f.bus_timestamp_us;
                 next.imu_us = stamp;
 #ifdef FOC_BENCH
-                next.estimate_us=start;
+                next.estimate_us = start;
 #endif
                 next.timestamp_us = esp_timer_get_time();
                 timing::record(timing::ATTITUDE, next.timestamp_us - start);
                 portENTER_CRITICAL(&lock);
                 latest = next;
                 portEXIT_CRITICAL(&lock);
+#ifdef FOC_BENCH
+                if(auto t = __atomic_load_n(&low::subscriber, __ATOMIC_ACQUIRE))
+                    xTaskNotifyGive(t);
+#endif
             }
         }
     } // namespace

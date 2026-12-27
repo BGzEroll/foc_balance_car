@@ -237,7 +237,7 @@ namespace pwm
     // 按实测每相约 3.5 us 安排时隙，实际开始及结束仍逐相验窗。
     constexpr int32_t CONVERSION_TICKS = 280;
     constexpr int32_t SAMPLE_LATENCY_TICKS = 160;
-    constexpr int32_t ADVANCE_TICKS = 3540; // 44.25 us，给最窄相预留中断响应时间
+    constexpr unsigned ADVANCE_TICKS = 3540; // 44.25 us，给最窄相预留中断响应时间
     constexpr uint32_t SAMPLE_TIMEOUT_US = 1000;
     // 样本间隔上限之外，给 FOC 运算和下一次影子寄存器提交各留一个 PWM 周期。
     constexpr uint32_t PWM_COMMAND_TIMEOUT_US = SAMPLE_TIMEOUT_US + 2U * (PERIOD / 80U);
@@ -264,7 +264,7 @@ namespace pwm
     {
         uint32_t sample_us = 0;
 #ifdef FOC_BENCH
-        uint32_t command_seq=0;
+        uint32_t command_seq = 0;
 #endif
         uint32_t duty_a = NEUTRAL;
         uint32_t duty_b = NEUTRAL;
@@ -526,7 +526,8 @@ namespace pwm
     inline bool reverse(const command &cmd)
     {
 #ifdef FOC_BENCH
-        if(low::force_b)return true;
+        if(low::force_b)
+            return true;
 #endif
         return (mode & 2) && cmd.duty_b > cmd.duty_a;
     }
@@ -551,7 +552,8 @@ namespace pwm
 #ifdef FOC_BENCH
         if(!low::old_window)
 #endif
-        if(trigger>ADVANCE_TICKS)trigger=ADVANCE_TICKS;
+            if(trigger > int(ADVANCE_TICKS))
+                trigger = ADVANCE_TICKS;
         // S3 的 GEN_TSTMP 仅低 16 位有效。整字写避免三次 APB 读改写。
         hw->operators[0].timestamp[0].val = value.duty_a;
         hw->operators[0].timestamp[1].val = value.duty_b;
@@ -584,9 +586,11 @@ namespace pwm
             write_shadow(index, value);
             const auto end = phase(index);
 #ifdef FOC_BENCH
-            if(low::active==3) {
-                auto *p=low::path(value.command_seq);
-                if(p && !p->side[index].written)p->side[index].written=now32();
+            if(low::active == 3)
+            {
+                auto *p = low::path(value.command_seq);
+                if(p && !p->side[index].written)
+                    p->side[index].written = now32();
             }
 #endif
             portCLEAR_INTERRUPT_MASK_FROM_ISR(level);
@@ -613,8 +617,8 @@ namespace pwm
             ++timing::wheel[index].late[delay < 300 ? delay / 100 : 3];
         }
 #ifdef FOC_BENCH
-        if(low::active==3 && d.queued.command_seq!=d.applied.command_seq)
-            low::latch(index,d.queued.command_seq,now-(phase(index)+40)/80);
+        if(low::active == 3 && d.queued.command_seq != d.applied.command_seq)
+            low::latch(index, d.queued.command_seq, now - (phase(index) + 40) / 80);
 #endif
         d.applied = d.queued;
         d.planned = d.trigger;
@@ -648,11 +652,13 @@ namespace pwm
         if(timing::measuring() && (d.cycle % 10) == 0)
         {
             auto a = phase(0), b = phase(1), c = phase(0);
-            const unsigned mid=a+(c+PERIOD-a)%PERIOD/2;
-            const int error=int((b+2*PERIOD-mid)%PERIOD)-4000;
-            if(error<timing::phase_min) timing::phase_min=error;
-            if(error>timing::phase_max) timing::phase_max=error;
-            timing::record(timing::OFFSET,error+128);
+            const unsigned mid = a + (c + PERIOD - a) % PERIOD / 2;
+            const int error = int((b + 2 * PERIOD - mid) % PERIOD) - 4000;
+            if(error < timing::phase_min)
+                timing::phase_min = error;
+            if(error > timing::phase_max)
+                timing::phase_max = error;
+            timing::record(timing::OFFSET, error + 128);
         }
         if(wanted)
         {
@@ -681,7 +687,8 @@ namespace pwm
         }
 
 #ifdef FOC_BENCH
-        if(low::raw_scan)return;
+        if(low::raw_scan)
+            return;
 #endif
         static uint32_t divider = 0;
 
@@ -711,16 +718,19 @@ namespace pwm
     {
         auto &d = drive[index];
 #ifdef FOC_BENCH
-        if(low::raw_scan)return;
+        if(low::raw_scan)
+            return;
 #endif
         if(decimation == 2 && (d.cycle & 1))
             return;
         auto &out = d.latest;
         const bool swap = reverse(d.applied);
-        if(d.planned==ADVANCE_TICKS) {
-            const unsigned first=swap?d.applied.duty_b:d.applied.duty_a;
-            unsigned tick=phase(index);
-            while(tick>=ADVANCE_TICKS && tick<first+SAMPLE_GUARD_TICKS)tick=phase(index);
+        if(d.planned == ADVANCE_TICKS)
+        {
+            const unsigned first = swap ? d.applied.duty_b : d.applied.duty_a;
+            unsigned tick = phase(index);
+            while(tick >= ADVANCE_TICKS && tick < first + SAMPLE_GUARD_TICKS)
+                tick = phase(index);
         }
         out.timestamp_us = now32();
         out.a_start = phase(index);
@@ -800,13 +810,17 @@ namespace pwm
         mcpwm_ll_intr_clear_status(hw, status);
         if(status & ZERO)
             on_empty(i);
-        if(status & SAMPLE)on_sample(i);
-        if(measure && (status & SAMPLE) && (status & ZERO))++timing::merged;
-        if(measure) {
-            auto cycles=esp_cpu_get_cycle_count()-start;
-            timing::isr_cycles+=cycles;
-            __atomic_store_n(&timing::irq_clock,uint32_t(timing::isr_cycles),__ATOMIC_RELAXED);
-            if(status&SAMPLE)timing::adc_cycles+=cycles;
+        if(status & SAMPLE)
+            on_sample(i);
+        if(measure && (status & SAMPLE) && (status & ZERO))
+            ++timing::merged;
+        if(measure)
+        {
+            auto cycles = esp_cpu_get_cycle_count() - start;
+            timing::isr_cycles += cycles;
+            __atomic_store_n(&timing::irq_clock, uint32_t(timing::isr_cycles), __ATOMIC_RELAXED);
+            if(status & SAMPLE)
+                timing::adc_cycles += cycles;
         }
     }
 
@@ -1232,22 +1246,25 @@ namespace foc
 #endif
 #if !defined(DIRECT_IQ) || defined(FOC_BENCH)
             const float disturbance = sensor::disturbance_current(index) * motors[index].direction;
-            const auto &p=dob::params;
-            bool zero=target_q==0.f;
+            const auto &p = dob::params;
+            // 只乘固定增益，沿用零目标立即撤销注入。持续补偿到零会留下可测驱动力。
+            bool zero = target_q == 0.f;
 #ifdef FOC_BENCH
-            if(low::continuous)zero=false;
+            if(low::continuous)
+                zero = false;
 #endif
-            const float compensation = zero?0.f:fmaxf(-p.limit_A,fminf(p.limit_A,-p.gain*disturbance));
+            const float compensation =
+                zero ? 0.f : fmaxf(-p.limit_A, fminf(p.limit_A, -p.gain * disturbance));
             target_q += compensation;
             const float q_limit_squared = MAX_TARGET_A * MAX_TARGET_A - target_d * target_d;
             if(target_q * target_q > q_limit_squared)
                 target_q = copysignf(sqrtf(fmaxf(0.0f, q_limit_squared)), target_q);
 #endif
 #ifdef FOC_BENCH
-            auto &trace=low::rec[index];
-            trace.dist=disturbance;
-            trace.comp=compensation;
-            trace.ref=target_q;
+            auto &trace = low::rec[index];
+            trace.dist = disturbance;
+            trace.comp = compensation;
+            trace.ref = target_q;
             current_probe::reference(index, target_d, target_q);
             const pi_gains d = {D_GAINS[index].kp * current_probe::d_scale[index],
                                 D_GAINS[index].ki * current_probe::d_scale[index]};
@@ -1295,10 +1312,15 @@ namespace foc
 
         output.sample_us = raw.timestamp_us;
 #ifdef FOC_BENCH
-        if(!aligning) {
-            output.command_seq=low::rec[index].seq;
-            low::direction[index]=int(info.encoder_direction)*(index?1:-1);
-            low::sample(index,raw,encoder,info,target.iq_A,vd,vq);
+        if(!aligning)
+        {
+            output.command_seq = low::rec[index].seq;
+            low::direction[index] = int(info.encoder_direction) * (index ? 1 : -1);
+            auto &r = low::rec[index];
+            r.vd = vd;
+            r.vq = vq;
+            if(low::active == 3)
+                low::response(index, raw.timestamp_us, info.iq_A);
         }
 #endif
         return true;
@@ -1421,8 +1443,8 @@ namespace motor
             portENTER_CRITICAL(&info_lock);
             const target_current value = latest.target[index];
 #ifdef FOC_BENCH
-            low::rec[index].seq=latest.command_sequence;
-            low::accept(index,latest.command_sequence,value.iq_A);
+            low::rec[index].seq = latest.command_sequence;
+            low::accept(index, latest.command_sequence, value.iq_A);
 #endif
             portEXIT_CRITICAL(&info_lock);
             return value;
@@ -1695,7 +1717,8 @@ namespace motor
                                                       : dt < 12000 ? .5f
                                                       : dt < 20000 ? -.5f
                                                                    : 0.f);
-            auto math_start = timing::measuring() ? esp_cpu_get_cycle_count() : 0;
+            const bool measuring = timing::measuring();
+            auto math_start = measuring ? esp_cpu_get_cycle_count() : 0;
 #endif
             if(!foc::update(index, sample, encoder, target, aligning, theta, voltage, current, output))
             {
@@ -1704,11 +1727,17 @@ namespace motor
             }
 
 #ifdef FOC_BENCH
-            timing::record(timing::MATH, (esp_cpu_get_cycle_count() - math_start) / 24);
+            unsigned math_cycles = measuring ? esp_cpu_get_cycle_count() - math_start : 0;
 #endif
             pwm::set_command(index, output);
 #ifdef FOC_BENCH
-            if(timing::measuring() && !aligning)
+            if(measuring)
+                timing::record(timing::MATH, math_cycles / 24);
+            // 串行化采集点放在提交之后，不占用三相写入的时隙。
+            if(!aligning && low::active)
+                low::sample(index, sample, encoder, current, target.iq_A, low::rec[index].vd,
+                            low::rec[index].vq);
+            if(measuring && !aligning)
             {
                 unsigned prev = timing::sample_gap[index];
                 if(prev && sample.timestamp_us - prev > timing::max_gap[index])
@@ -1747,7 +1776,7 @@ namespace motor
             {
                 sensor::set_motor_current(index, current.encoder_direction * current.iq_A);
 #ifdef FOC_BENCH
-                low::rec[index].last_iq=sample.timestamp_us;
+                low::rec[index].last_iq = sample.timestamp_us;
 #endif
             }
             publish_current(index, current);
@@ -1800,9 +1829,10 @@ namespace motor
             {
 
 #ifdef FOC_BENCH
-                if(__atomic_load_n(&low::setting,__ATOMIC_ACQUIRE)){
-                    dob::params=low::next;
-                    __atomic_store_n(&low::setting,0U,__ATOMIC_RELEASE);
+                if(__atomic_load_n(&low::setting, __ATOMIC_ACQUIRE))
+                {
+                    dob::params = low::next;
+                    __atomic_store_n(&low::setting, 0U, __ATOMIC_RELEASE);
                 }
 #endif
                 const bool running = calibration.state == stage::RUN;
@@ -1868,23 +1898,32 @@ namespace motor
                     calibration.seen_sequence[index] = sample.sequence;
 
 #ifdef FOC_BENCH
-                    if(low::scan_count && low::scan[index]<low::scan_count) {
+                    if(low::scan_count && low::scan[index] < low::scan_count)
+                    {
                         // 仅在 ABORT 后且所有输出已强制为低时访问。定时器及 ADC 仍真实运行。
-                        unsigned n=low::scan[index];
-                        auto &d=pwm::drive[index];
-                        if(n || d.applied.sample_us==1001) {
-                            auto &row=reinterpret_cast<low::Window*>(low::memory)[index*low::scan_count+n];
-                            row={sample.timestamp_us,uint16_t(sample.sequence),uint16_t(n?d.applied.sample_us:1),
-                                uint16_t(sample.duty_a),uint16_t(sample.duty_b),uint16_t(d.planned),
-                                uint16_t(sample.a_start),uint16_t(sample.a_end),uint16_t(sample.b_end)};
+                        unsigned n = low::scan[index];
+                        auto &d = pwm::drive[index];
+                        if(n || d.applied.sample_us == 1001)
+                        {
+                            auto &row =
+                                reinterpret_cast<low::Window *>(low::memory)[index * low::scan_count + n];
+                            row = {sample.timestamp_us,
+                                   uint16_t(sample.sequence),
+                                   uint16_t(n ? d.applied.sample_us : 1),
+                                   uint16_t(sample.duty_a),
+                                   uint16_t(sample.duty_b),
+                                   uint16_t(d.planned),
+                                   uint16_t(sample.a_start),
+                                   uint16_t(sample.a_end),
+                                   uint16_t(sample.b_end)};
                             ++n;
                         }
-                        float sn,cs;
-                        foc::probe_wave((n%720)/720.f,sn,cs);
-                        auto cmd=foc::modulation(low::magnitude,0,cs,sn,1);
-                        cmd.sample_us=n?n%720+1:1001;
-                        pwm::set_command(index,cmd);
-                        __atomic_store_n(&low::scan[index],n,__ATOMIC_RELEASE);
+                        float sn, cs;
+                        foc::probe_wave((n % 720) / 720.f, sn, cs);
+                        auto cmd = foc::modulation(low::magnitude, 0, cs, sn, 1);
+                        cmd.sample_us = n ? n % 720 + 1 : 1001;
+                        pwm::set_command(index, cmd);
+                        __atomic_store_n(&low::scan[index], n, __ATOMIC_RELEASE);
                     }
 #endif
                     if(!(sample.flags & 1U) || !pwm::is_running())
@@ -1917,12 +1956,13 @@ namespace motor
                         compute_start - sample.timestamp_us - (sample.b_end - sample.a_start) / 80;
                     timing::record(timing::POST_L + index, wait > 0 ? wait : 0);
                     timing::record(timing::WAIT_L + index, compute_start - sample.timestamp_us);
-                    const bool measure=timing::measuring();
-                    auto start=measure?timing::task_clock():esp_cpu_get_cycle_count();
+                    const bool measure = timing::measuring();
+                    auto start = measure ? timing::task_clock() : esp_cpu_get_cycle_count();
 #endif
                     process_sample(index, sample, encoder);
 #ifdef FOC_BENCH
-                    const unsigned cycles=(measure?timing::task_clock():esp_cpu_get_cycle_count())-start;
+                    const unsigned cycles =
+                        (measure ? timing::task_clock() : esp_cpu_get_cycle_count()) - start;
                     if(measure)
                         timing::foc_cycles += cycles;
                     if(timing::profile && running)
@@ -1950,16 +1990,18 @@ namespace motor
                        __atomic_load_n(&pwm::drive[1].latest.sequence, __ATOMIC_ACQUIRE) !=
                            calibration.seen_sequence[1])
                         continue;
-                    const bool measure=timing::measuring();
-                    auto start=measure?timing::task_clock():0;
-                    if(measure)timing::handled=false;
+                    const bool measure = timing::measuring();
+                    auto start = measure ? timing::task_clock() : 0;
+                    if(measure)
+                        timing::handled = false;
                     sensor::poll(!pwm::is_requested());
                     if(measure)
                     {
                         ++timing::loops;
-                        auto cost=timing::task_clock()-start;
-                        timing::poll_cycles+=cost;
-                        if(timing::handled)timing::active_poll+=cost;
+                        auto cost = timing::task_clock() - start;
+                        timing::poll_cycles += cost;
+                        if(timing::handled)
+                            timing::active_poll += cost;
                     }
                 }
 
@@ -2024,9 +2066,14 @@ namespace motor
         latest.command_us = esp_timer_get_time();
         ++latest.command_sequence;
 #ifdef FOC_BENCH
-        if(low::active==3){
-            auto *p=low::path(latest.command_sequence);
-            if(p){p->issued=latest.command_us;p->seq=latest.command_sequence;}
+        if(low::active == 3)
+        {
+            auto *p = low::path(latest.command_sequence);
+            if(p)
+            {
+                p->issued = latest.command_us;
+                p->seq = latest.command_sequence;
+            }
         }
 #endif
         __atomic_store_n(&command_time_us, uint32_t(latest.command_us), __ATOMIC_RELEASE);
@@ -2057,11 +2104,11 @@ namespace motor
     // 仅响应控制台查询，在同一段短临界区内用左、右、左读数消除读序偏差。
     int phase_error_ticks()
     {
-        const auto level=portSET_INTERRUPT_MASK_FROM_ISR();
-        const unsigned a=pwm::phase(0), b=pwm::phase(1), c=pwm::phase(0);
+        const auto level = portSET_INTERRUPT_MASK_FROM_ISR();
+        const unsigned a = pwm::phase(0), b = pwm::phase(1), c = pwm::phase(0);
         portCLEAR_INTERRUPT_MASK_FROM_ISR(level);
-        const unsigned mid=a+(c+pwm::PERIOD-a)%pwm::PERIOD/2;
-        return int((b+2*pwm::PERIOD-mid)%pwm::PERIOD)-int(pwm::PEAK);
+        const unsigned mid = a + (c + pwm::PERIOD - a) % pwm::PERIOD / 2;
+        return int((b + 2 * pwm::PERIOD - mid) % pwm::PERIOD) - int(pwm::PEAK);
     }
 
     // 读回两组发生器的连续强制位，仅用于串口确认关断。
@@ -2121,54 +2168,77 @@ namespace motor
     }
 } // namespace motor
 
-
 #ifdef FOC_BENCH
 // 离线测量固件，用户命令触发。只允许在六路已强制拉低的锁存停机态运行。
 bool low::offline(const char *line)
 {
-    if(!motor::outputs_forced_low() || pwm::get_fault_code()!=motor::fault_code::EMERGENCY_STOP) {
+    if(!motor::outputs_forced_low() || pwm::get_fault_code() != motor::fault_code::EMERGENCY_STOP)
+    {
         puts("REJECTED");
         return true;
     }
-    unsigned old,div,cycle,order;
+    unsigned old, div, cycle, order;
     free(memory);
-    memory=nullptr;
-    rec[0].n=rec[1].n=0;
-    if(sscanf(line,"MAP %f %u",&magnitude,&old)==2) {
-        kind=5;
-        constexpr unsigned n=2160;
-        capacity=n*2*sizeof(Window);
-        memory=static_cast<uint8_t*>(calloc(1,capacity));
-        if(!memory){puts("ALLOC_FAIL");return true;}
-        scan[0]=scan[1]=0;
-        old_window=old;
-        __atomic_store_n(&scan_count,n,__ATOMIC_RELEASE);
-        while(__atomic_load_n(&scan[0],__ATOMIC_ACQUIRE)<n || __atomic_load_n(&scan[1],__ATOMIC_ACQUIRE)<n)vTaskDelay(1);
-        __atomic_store_n(&scan_count,0U,__ATOMIC_RELEASE);
-        old_window=false;
-    } else if(sscanf(line,"STATIC %u %u %u",&div,&cycle,&order)==3 && div<=1 && cycle>=1 && cycle<=5) {
-        kind=6;
-        constexpr int n=4608;
-        capacity=n*10*sizeof(uint16_t);
-        memory=static_cast<uint8_t*>(calloc(1,capacity));
-        if(!memory){puts("ALLOC_FAIL");return true;}
-        __atomic_store_n(&raw_scan,true,__ATOMIC_RELEASE);
-        vTaskDelay(2);
-        adc_ll_set_sar_clk_div(ADC_UNIT_1,div);
-        adc_ll_set_sample_cycle(cycle);
-        auto dst=reinterpret_cast<uint16_t*>(memory);
-        unsigned errors=0;
-        for(int i=0;i<n;++i)for(unsigned j=0;j<5;++j) {
-            // 每路读两次，分别对照正序、倒序、母线在左 B 前三种扫描次序。
-            const unsigned map[]={0,4,1,2,3};
-            const unsigned ch=order==0?j:order==1?4-j:map[j];
-            for(int r=0;r<2;++r)if(!adc::read(adc::CHANNEL[ch],dst[i*10+ch*2+r]))++errors;
+    memory = nullptr;
+    rec[0].n = rec[1].n = 0;
+    if(sscanf(line, "MAP %f %u", &magnitude, &old) == 2)
+    {
+        kind = 5;
+        constexpr unsigned n = 2160;
+        capacity = n * 2 * sizeof(Window);
+        memory = static_cast<uint8_t *>(calloc(1, capacity));
+        if(!memory)
+        {
+            puts("ALLOC_FAIL");
+            return true;
         }
-        adc_ll_set_sar_clk_div(ADC_UNIT_1,0);
+        scan[0] = scan[1] = 0;
+        old_window = old;
+        __atomic_store_n(&scan_count, n, __ATOMIC_RELEASE);
+        while(__atomic_load_n(&scan[0], __ATOMIC_ACQUIRE) < n ||
+              __atomic_load_n(&scan[1], __ATOMIC_ACQUIRE) < n)
+            vTaskDelay(1);
+        __atomic_store_n(&scan_count, 0U, __ATOMIC_RELEASE);
+        old_window = false;
+    }
+    else if(sscanf(line, "STATIC %u %u %u", &div, &cycle, &order) == 3 && div <= 1 && cycle >= 1 &&
+            cycle <= 5)
+    {
+        kind = 6;
+        constexpr int n = 4608;
+        capacity = n * 10 * sizeof(uint16_t);
+        memory = static_cast<uint8_t *>(calloc(1, capacity));
+        if(!memory)
+        {
+            puts("ALLOC_FAIL");
+            return true;
+        }
+        __atomic_store_n(&raw_scan, true, __ATOMIC_RELEASE);
+        vTaskDelay(2);
+        adc_ll_set_sar_clk_div(ADC_UNIT_1, div);
+        adc_ll_set_sample_cycle(cycle);
+        auto dst = reinterpret_cast<uint16_t *>(memory);
+        unsigned errors = 0;
+        for(int i = 0; i < n; ++i)
+            for(unsigned j = 0; j < 5; ++j)
+            {
+                // 每路读两次，分别对照正序、倒序、母线在左 B 前三种扫描次序。
+                const unsigned map[] = {0, 4, 1, 2, 3};
+                const unsigned ch = order == 0 ? j : order == 1 ? 4 - j : map[j];
+                for(int r = 0; r < 2; ++r)
+                    if(!adc::read(adc::CHANNEL[ch], dst[i * 10 + ch * 2 + r]))
+                        ++errors;
+            }
+        adc_ll_set_sar_clk_div(ADC_UNIT_1, 0);
         adc_ll_set_sample_cycle(2);
-        __atomic_store_n(&raw_scan,false,__ATOMIC_RELEASE);
-        printf("ADC errors=%u\n",errors);
-    } else {puts("REJECTED");return true;}
+        __atomic_store_n(&raw_scan, false, __ATOMIC_RELEASE);
+        printf("ADC errors=%u\n", errors);
+    }
+    else
+    {
+        puts("REJECTED");
+        return true;
+    }
     puts("END offline");
     return true;
 }

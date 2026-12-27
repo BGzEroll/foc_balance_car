@@ -28,7 +28,7 @@ def read(file):
                 x['us']=np.arange(len(u))*int(d)*100+u['dt']
                 x['req']=u['req'].astype(float)*8
                 x['comp']=u['comp'].astype(float)*4
-                for k in ('ref','speed','dist','id','bus'):x[k]=np.nan
+                for column in ('ref','speed','dist','id','bus'):x[column]=np.nan
             t=x['us'].view('i4').astype(float)*1e-6
             te=t-x['age'].view('i2')*1e-6
             angle=np.unwrap(x['raw']*step)*sign
@@ -59,8 +59,8 @@ def speed(m,t,te,a,x):
 def pulses(m,t,te,a,x):
     # 固定时间片内以方向归一后的 0.06 rad 突破为准，另记初动与后续位移
     wave=m['wave']
-    interval={6:.3,7:.65,1:1.,10:1.}[wave]
-    for j in range(round(m['ms']/1000/interval) if wave in (6,7) else 1):
+    interval={6:.3,7:.65,1:1.,10:1.,13:1.,16:.55}[wave]
+    for j in range(round(m['ms']/1000/interval) if wave in (6,7,16) else 1):
         window=(t>=j*interval)&(t<(j+1)*interval)
         req=x['req'].astype(float)*.001
         on=np.where(window & (abs(req)>.0001))[0]
@@ -103,7 +103,7 @@ def analyze(files):
         for m,t,te,a,x in read(file):
             c.append(common(m,t,te,a,x))
             if m['wave']==4 and m['amp']:s.append(dict(**c[-1],**{k:v for k,v in speed(m,t,te,a,x).items() if k not in c[-1]}))
-            if m['wave'] in (6,7,1,10):p.extend(pulses(m,t,te,a,x))
+            if m['wave'] in (6,7,1,10,13,16):p.extend(pulses(m,t,te,a,x))
             if m['wave']==5 and m['amp']:r.extend(reversals(m,t,te,a,x))
     return c,s,p,r
 if __name__=='__main__':

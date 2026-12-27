@@ -241,7 +241,6 @@ namespace as5600
         constexpr float COUNT_TO_RAD = TWO_PI / static_cast<float>(RESOLUTION);
         // 以带轮台架辨识的 Kt/J 为两轮的标称值，单位 (rad/s²)/A。
 
-
         struct state
         {
             uint8_t reg = REG_RAW_ANGLE;
@@ -306,12 +305,13 @@ namespace as5600
                     const float dt = static_cast<float>(dt_us) * 1.0e-6f;
                     const float delta_rad = static_cast<float>(delta) * COUNT_TO_RAD;
 
-                    const bool measure=timing::measuring();
-                    unsigned start=measure?timing::task_clock():0;
+                    const bool measure = timing::measuring();
+                    unsigned start = measure ? timing::task_clock() : 0;
                     encoder.observer.update(delta_rad, dt, encoder.acceleration_rad_s2,
                                             encoder.observer.tracking_bandwidth_rad_s());
-                    if(measure) {
-                        timing::observer_cycles+=timing::task_clock()-start;
+                    if(measure)
+                    {
+                        timing::observer_cycles += timing::task_clock() - start;
                         ++timing::observer_n;
                     }
                 }
@@ -326,8 +326,8 @@ namespace as5600
             data.angle_rad = static_cast<float>(encoder.turns) * TWO_PI + data.single_turn_rad;
             data.speed_rad_s = encoder.observer.speed_rad_s;
 #ifdef FOC_BENCH
-            low::encoder(&encoder==&right,now_us,raw,encoder.acceleration_rad_s2/dob::params.b0,
-                         data.speed_rad_s,encoder.observer.disturbance_rad_s2/dob::params.b0);
+            low::encoder(&encoder == &right, now_us, raw, encoder.acceleration_rad_s2 / dob::params.b0,
+                         data.speed_rad_s, encoder.observer.disturbance_rad_s2 / dob::params.b0);
 #endif
             return data;
         }
@@ -1395,7 +1395,8 @@ namespace sensor
 
         if(i2c::complete(i2c::left))
         {
-            if(timing::measuring())timing::handled=true;
+            if(timing::measuring())
+                timing::handled = true;
             handle_left_encoder();
             // 两条总线都完成时，对第二条延后一轮轮询，优先检查新电流。
             if(!allow_recovery)
@@ -1404,7 +1405,8 @@ namespace sensor
 
         if(i2c::complete(i2c::right))
         {
-            if(timing::measuring())timing::handled=true;
+            if(timing::measuring())
+                timing::handled = true;
 #ifdef FOC_BENCH
             if(!i2c::right.length)
             {
