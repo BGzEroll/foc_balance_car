@@ -6,6 +6,9 @@ from serial.tools.list_ports import comports
 import numpy as np
 frame=np.dtype([(k,'<u4') for k in 'us seq'.split()]+[(k,'<u2') for k in 'raw age a b bus phase da db'.split()]+[(k,'<i2') for k in 'req dist comp ref iq id vd vq'.split()]+[('speed','<f4')])
 encoder=np.dtype([('us','<u4'),('raw','<u2'),('age','<u2'),('iq','<f4'),('speed','<f4'),('dist','<f4')])
+path_dtype=np.dtype([(k,'<u4') for k in 'seq imu el er est state read begin end issued'.split()]+[('left','f4'),('right','f4')]+[(side+k,'<u4' if k!='actual' else '<f4') for side in 'lr' for k in ['adopt','foc','write','latch','t10','t90','actual']])
+tiny=np.dtype([('dt','i2'),('raw','u2'),('iq','i2'),('req','i1'),('comp','i1')])
+win=np.dtype([('us','u4')]+[(k,'<u2') for k in 'seq angle da db plan start mid end'.split()])
 root=Path(__file__).parent/'data'
 def sha(file):
     return hashlib.sha256(file.read_bytes()).hexdigest()
@@ -45,7 +48,7 @@ class Board:
                 if len(block)!=int(size) or zlib.crc32(block)!=int(crc,16):
                     raise ValueError((line,len(block),hex(zlib.crc32(block))))
                 self.blobs.append(block)
-            if line.startswith(('STATUS ','WHEEL ','CORE ','PHASE ','RT ','TRACE ','SENSE ','TIMING ','SIG ','DOB ','LOAD ','CAP ','IDENT ','OUTPUT ','HEAP ','STACK ','ENCODER_CONFIG ','END ','BLOB ','PHSTAT ','STATE ','CONTROL ','ADC ','CHAIN ','FAST ','CURRENT','CPU ','COST ','DIAG ','EPOCH ','EVAL ','SAT ','GAIN ')):
+            if line.startswith(('STATUS ','WHEEL ','CORE ','PHASE ','RT ','TRACE ','SENSE ','TIMING ','SIG ','DOB ','LOAD ','CAP ','IDENT ','OUTPUT ','HEAP ','STACK ','ENCODER_CONFIG ','END ','BLOB ','PHSTAT ','STATE ','CONTROL ','ADC ','CHAIN ','FAST ','CURRENT','CPU ','COST ','DIAG ','LOSS ','EPOCH ','EVAL ','SAT ','GAIN ')):
                 print(line,file=self.log)
                 self.text.append(line)
             if line.startswith(('abort(','assert failed','Guru','REJECTED','ALLOC_FAIL','ESP_ERROR_CHECK','LOAD oom')):raise RuntimeError(line)
@@ -78,6 +81,14 @@ class Board:
             self.cfg=self.wait('DOB ')
             time.sleep(.12)
             return
+        if row=='OFF':
+            self.send('ABORT');self.wait('END aborted')
+            self.send('OUTPUT');assert 'forced_low=1' in self.wait('OUTPUT ')
+            return
+        if row=='LOSS':
+            self.send('LOSS')
+            print(self.wait('LOSS '),flush=True)
+            return
         label,cmd=row.split(' ',1)
         path=self.out/(label+'.npz')
         if path.exists():return
@@ -95,9 +106,10 @@ class Board:
         self.send('TIMING END')
         self.wait('WHEEL ')
         self.wait('WHEEL ')
-        self.status()
-        if cmd.startswith("LAB ") and int(cmd.split()[6]):
-            for attempt in range(4):
+        offline=cmd.startswith(('MAP ','STATIC '))
+        if not offline:self.status()
+        if offline or cmd.startswith("LAB ") and int(cmd.split()[6]):
+            for attempt in range(8):
                 self.blobs=[]
                 self.send("FETCH")
                 try:
@@ -117,7 +129,12 @@ class Board:
                 for i in range(2):
                     arrays['lr'[i]]=np.frombuffer(self.blobs[i],frame)
                     assert len(arrays['lr'[i]])==int(cap[6+i])
-            else:arrays['e']=np.frombuffer(self.blobs[0],encoder)
+            elif int(cap[2])==2:arrays['e']=np.frombuffer(self.blobs[0],encoder)
+            elif int(cap[2])==3:arrays['path']=np.frombuffer(self.blobs[0],path_dtype)
+            elif int(cap[2])==4:
+                for i in range(2): arrays['lr'[i]]=np.frombuffer(self.blobs[i],tiny)
+            elif int(cap[2])==5:arrays['win']=np.frombuffer(self.blobs[0],win).reshape(2,-1)
+            elif int(cap[2])==6:arrays['adc']=np.frombuffer(self.blobs[0],'<u2').reshape(-1,5,2)
         np.savez_compressed(path,meta=json.dumps(dict(ident=self.id,bin=self.bin,cmd=cmd,dob=self.cfg,log=self.text)),**arrays)
     def run(self,path):
         for row in path.read_text().splitlines():self.trial(row)

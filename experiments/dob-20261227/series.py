@@ -21,3 +21,37 @@ def screen():
 
 if __name__=='__main__':
     for x in screen():print(x)
+
+def poles():
+    for n,(q,m,v,b) in enumerate([(35,55,.5,440),(25,55,.5,440),(30,70,1.,440),(25,65,.5,440),(35,75,.5,440),(45,45,.5,440),(30,70,.25,440),(30,60,.5,420),(30,60,.5,440),(30,60,.5,460)]):
+        key=f'o{n}_'
+        yield config(65,.24,q,m,v,b)
+        yield trial(key+'v',4,.5,-.5,1,2550,32)
+        yield trial(key+'r',5,.6,-.6,1,2050,30)
+        yield trial(key+'n',0,.00001,-.00001,5,950,14)
+
+def joint():
+    settings=[(0,.35,35,55,.5,440),(25,.35,35,55,.5,440),(60,.20,30,60,.5,440),
+              (65,.24,25,65,.5,440),(65,.24,30,70,.25,440),(70,.24,30,65,.5,440),
+              (62,.24,30,60,.5,420),(65,.27,30,65,.5,440),(55,.24,25,65,.5,440)]
+    for idx,params in enumerate(settings):
+        yield config(*params)
+        for name,w,l,r,f,ms in [('lo',4,.1,-.1,1,3200),('hi',4,-.5,.5,1,2500),
+               ('flip',5,.5,-.5,1.25,2400),('tiny',3,.12,-.12,2,1000),
+               ('ramp',7,.48,-.48,1,2600)]:
+            yield trial(f'j{idx}_{name}',w,l,r,f,ms,int(ms/85))
+
+def adc_checks():
+    yield config(0)
+    for i in range(10):
+        yield trial(f'zero{i}',0,0,0,4,115,1)
+    for i,(l,r) in enumerate([(.4,0),(0,.4),(.4,-.4),(1.0,1.0)]):
+        yield trial(f'move{i}',0,l,r,12,115,1)
+    yield trial('hot3',0,2.8,-2.8,1,2000,20)
+    yield 'OFF'
+    for n in range(3):
+        for j,(div,sample,order) in enumerate([(0,2,0),(0,2,1),(0,2,2),(0,3,0),(0,4,0),(1,2,0),(0,1,0)]):
+            yield f'off{n}_{j} STATIC {div} {sample} {order}'
+    for old in (1,0):
+        for mag in (.45,.47,.475,.478,.48):
+            yield f'angle{old}_{int(mag*1000)} MAP {mag} {old}'

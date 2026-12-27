@@ -14,12 +14,28 @@
 namespace low
 {
     // 车体坐标。角度保留传感器原码，解包后再乘输出的方向。
+    struct Window {uint32_t us;uint16_t seq,angle,a,b,plan,start,mid,end;};
+    inline unsigned scan[2],scan_count=0;
+    inline float magnitude;
+    inline bool raw_scan=false,old_window=false;
+    bool offline(const char *line);
     struct Frame
     {
         uint32_t us,seq;
         uint16_t raw,age,a,b,bus,phase,duty_a,duty_b;
         int16_t req,dist,comp,ref,iq,id,vd,vq;
         float speed;
+    };
+    // 长时间单圈按固定抽取间隔存储编码器采样时刻相对网格的偏差。
+    struct Tiny { int16_t offset; uint16_t raw; int16_t iq; int8_t req,comp; };
+    struct Side {
+        uint32_t adopted,computed,written,latched,r10,r90;
+        float actual;
+    };
+    struct Path {
+        uint32_t seq,imu,encoder[2],estimate,state,read,begin,end,issued;
+        float target[2];
+        Side side[2];
     };
     struct Encoder
     {
@@ -36,7 +52,26 @@ namespace low
     inline Record rec[2];
     inline unsigned kind, stride, active=0, capacity, origin;
     inline uint8_t *memory=nullptr;
-    inline unsigned encoder_side;
+    inline unsigned encoder_side,base_seq,commands;
+    inline Path *path(unsigned seq)
+    {
+        const unsigned pos=seq-base_seq-1;
+        return pos<capacity?reinterpret_cast<Path*>(memory)+pos:nullptr;
+    }
+    inline void accept(unsigned i,unsigned seq,float req)
+    {
+        if(active!=3)return;
+        auto *p=path(seq);
+        if(p && !p->side[i].adopted) {
+            p->side[i].adopted=esp_timer_get_time();
+            p->side[i].actual=(i?1.f:-1.f)*req;
+        }
+    }
+    inline void latch(unsigned i,unsigned seq,uint32_t us)
+    {
+        auto *p=path(seq);
+        if(p && !p->side[i].latched)p->side[i].latched=us;
+    }
     inline int direction[2];
     inline bool take(unsigned i)
     {
@@ -53,8 +88,29 @@ namespace low
     inline void sample(unsigned i,const S &s,const E &e,const C &c,float request,float vd,float vq)
     {
         auto &r=rec[i];
-        if(active!=1 || !take(i))return;
+        if(active==3){
+            auto *p=path(r.seq);
+            if(!p)return;
+            auto &w=p->side[i];
+            if(!w.computed)w.computed=esp_timer_get_time();
+            if(w.latched && int32_t(s.timestamp_us-w.latched)>=0){
+                const float prev=r.seq==base_seq+1?0.f:(p-1)->target[i];
+                const float change=w.actual-prev;
+                const float delta=c.iq_A*(i?1.f:-1.f)-prev;
+                if(!w.r10 && delta*change>=.1f*change*change)w.r10=s.timestamp_us;
+                if(!w.r90 && delta*change>=.9f*change*change)w.r90=s.timestamp_us;
+            }
+            return;
+        }
+        if((active!=1 && active!=4) || !take(i))return;
         const float sign=i?1.f:-1.f;
+        if(active==4){
+            auto &dst=reinterpret_cast<Tiny*>(memory)[i*capacity+r.n];
+            dst={int16_t(e.timestamp_us-origin-r.n*stride*100),uint16_t(e.single_turn_rad*651.8986469f+.5f),
+                 int16_t(sign*c.iq_A*1000),int8_t(sign*request*125),int8_t(sign*r.comp*250)};
+            ++r.n;
+            return;
+        }
         auto &row=reinterpret_cast<Frame*>(memory)[i*capacity+r.n++];
         row={s.timestamp_us-origin,r.seq,uint16_t(e.single_turn_rad*651.8986469f+.5f),
              uint16_t(s.timestamp_us-e.timestamp_us),uint16_t(s.raw_a),uint16_t(s.raw_b),
@@ -69,7 +125,7 @@ namespace low
         printf("BLOB %u %08lx\n",length,(unsigned long)esp_rom_crc32_le(0,p,length));
         for(unsigned i=0;i<length;++i){
             esp_rom_output_tx_one_char(p[i]);
-            if((i&2047)==2047)vTaskDelay(1);
+            if((i&511)==511)vTaskDelay(2);
         }
     }
     inline bool prepare(unsigned ms,unsigned every,unsigned type,unsigned side)
@@ -79,8 +135,11 @@ namespace low
         kind=type;
         encoder_side=side;
         capacity=type==2?5800:(ms*10+100)/every+8;
-        unsigned size=type==2?capacity*sizeof(Encoder):capacity*2*sizeof(Frame);
-        memory=static_cast<uint8_t*>(malloc(size));
+        if(type==3)capacity=ms*side/1000+2;
+        unsigned size=type==2?capacity*sizeof(Encoder):type==3?capacity*sizeof(Path):
+                        capacity*2*(type==4?sizeof(Tiny):sizeof(Frame));
+        commands=0;
+        memory=static_cast<uint8_t*>(calloc(1,size));
         if(!memory)return false;
         for(auto &r:rec)r.seen=r.n=0;
         origin=esp_timer_get_time();
@@ -95,7 +154,10 @@ namespace low
     }
     inline void fetch(){
         printf("CAP %u %u %u %u %u %u %u %d %d\n",origin,kind,stride,rec[0].seen,rec[1].seen,rec[0].n,rec[1].n,direction[0],direction[1]);
-        if(kind==2)dump(memory,rec[encoder_side].n*sizeof(Encoder));
+        if(kind==5 || kind==6) dump(memory,capacity);
+        else if(kind==3) dump(memory,commands*sizeof(Path));
+        else if(kind==4)for(unsigned i=0;i<2;++i)dump(memory+i*capacity*sizeof(Tiny),rec[i].n*sizeof(Tiny));
+        else if(kind==2)dump(memory,rec[encoder_side].n*sizeof(Encoder));
         else for(unsigned i=0;i<2;++i)dump(memory+i*capacity*sizeof(Frame),rec[i].n*sizeof(Frame));
         puts("FETCHED");
     }

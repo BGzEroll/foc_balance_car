@@ -72,6 +72,9 @@ namespace servo
                 next.bus_V = f.bus_voltage_V;
                 next.bus_us = f.bus_timestamp_us;
                 next.imu_us = stamp;
+#ifdef FOC_BENCH
+                next.estimate_us=start;
+#endif
                 next.timestamp_us = esp_timer_get_time();
                 timing::record(timing::ATTITUDE, next.timestamp_us - start);
                 portENTER_CRITICAL(&lock);

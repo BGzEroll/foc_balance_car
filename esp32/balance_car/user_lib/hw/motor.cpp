@@ -262,6 +262,9 @@ namespace pwm
     struct command
     {
         uint32_t sample_us = 0;
+#ifdef FOC_BENCH
+        uint32_t command_seq=0;
+#endif
         uint32_t duty_a = NEUTRAL;
         uint32_t duty_b = NEUTRAL;
         uint32_t duty_c = NEUTRAL;
@@ -540,6 +543,11 @@ namespace pwm
         const int earliest = timing::floor_ticks;
         if(trigger < earliest && upper >= earliest)
             trigger = earliest;
+        // 高占空窄相先采。峰点前半次转换约 130 tick，再减实测触发延迟约 176 tick。
+#ifdef FOC_BENCH
+        if(!low::old_window)
+#endif
+        if(trigger>3694)trigger=3694;
         // S3 的 GEN_TSTMP 仅低 16 位有效。整字写避免三次 APB 读改写。
         hw->operators[0].timestamp[0].val = value.duty_a;
         hw->operators[0].timestamp[1].val = value.duty_b;
@@ -571,6 +579,12 @@ namespace pwm
                 ++timing::overwritten[index];
             write_shadow(index, value);
             const auto end = phase(index);
+#ifdef FOC_BENCH
+            if(low::active==3) {
+                auto *p=low::path(value.command_seq);
+                if(p && !p->side[index].written)p->side[index].written=now32();
+            }
+#endif
             portCLEAR_INTERRUPT_MASK_FROM_ISR(level);
             if(end < begin || end > 7840)
                 trip(motor::fault_code::PWM_UPDATE);
@@ -594,6 +608,10 @@ namespace pwm
             timing::record(timing::LATCH_L + index, delay);
             ++timing::wheel[index].late[delay < 300 ? delay / 100 : 3];
         }
+#ifdef FOC_BENCH
+        if(low::active==3 && d.queued.command_seq!=d.applied.command_seq)
+            low::latch(index,d.queued.command_seq,now-(phase(index)+40)/80);
+#endif
         d.applied = d.queued;
         d.planned = d.trigger;
         const unsigned bit = 1U << index;
@@ -657,6 +675,9 @@ namespace pwm
             }
         }
 
+#ifdef FOC_BENCH
+        if(low::raw_scan)return;
+#endif
         static uint32_t divider = 0;
 
         if(++divider >= 10)
@@ -684,6 +705,9 @@ namespace pwm
     void IRAM_ATTR on_sample(unsigned index)
     {
         auto &d = drive[index];
+#ifdef FOC_BENCH
+        if(low::raw_scan)return;
+#endif
         if(decimation == 2 && (d.cycle & 1))
             return;
         auto &out = d.latest;
@@ -1258,6 +1282,7 @@ namespace foc
         output.sample_us = raw.timestamp_us;
 #ifdef FOC_BENCH
         if(!aligning) {
+            output.command_seq=low::rec[index].seq;
             low::direction[index]=int(info.encoder_direction)*(index?1:-1);
             low::sample(index,raw,encoder,info,target.iq_A,vd,vq);
         }
@@ -1383,6 +1408,7 @@ namespace motor
             const target_current value = latest.target[index];
 #ifdef FOC_BENCH
             low::rec[index].seq=latest.command_sequence;
+            low::accept(index,latest.command_sequence,value.iq_A);
 #endif
             portEXIT_CRITICAL(&info_lock);
             return value;
@@ -1821,6 +1847,26 @@ namespace motor
                             sample.sequence - calibration.seen_sequence[index] - 1;
                     calibration.seen_sequence[index] = sample.sequence;
 
+#ifdef FOC_BENCH
+                    if(low::scan_count && low::scan[index]<low::scan_count) {
+                        // 仅在 ABORT 后且所有输出已强制为低时访问。定时器及 ADC 仍真实运行。
+                        unsigned n=low::scan[index];
+                        auto &d=pwm::drive[index];
+                        if(n || d.applied.sample_us==1) {
+                            auto &row=reinterpret_cast<low::Window*>(low::memory)[index*low::scan_count+n];
+                            row={sample.timestamp_us,uint16_t(sample.sequence),uint16_t(d.applied.sample_us),
+                                uint16_t(sample.duty_a),uint16_t(sample.duty_b),uint16_t(d.planned),
+                                uint16_t(sample.a_start),uint16_t(sample.a_end),uint16_t(sample.b_end)};
+                            ++n;
+                        }
+                        float sn,cs;
+                        foc::probe_wave((n%720)/720.f,sn,cs);
+                        auto cmd=foc::modulation(low::magnitude,0,cs,sn,1);
+                        cmd.sample_us=n%720+1;
+                        pwm::set_command(index,cmd);
+                        __atomic_store_n(&low::scan[index],n,__ATOMIC_RELEASE);
+                    }
+#endif
                     if(!(sample.flags & 1U) || !pwm::is_running())
                     {
                         continue;
@@ -1954,6 +2000,12 @@ namespace motor
         latest.target[1] = {0, right_A};
         latest.command_us = esp_timer_get_time();
         ++latest.command_sequence;
+#ifdef FOC_BENCH
+        if(low::active==3){
+            auto *p=low::path(latest.command_sequence);
+            if(p){p->issued=latest.command_us;p->seq=latest.command_sequence;}
+        }
+#endif
         __atomic_store_n(&command_time_us, uint32_t(latest.command_us), __ATOMIC_RELEASE);
         __atomic_store_n(&command_watchdog_enabled, 1U, __ATOMIC_RELEASE);
         portEXIT_CRITICAL(&info_lock);
@@ -2035,3 +2087,56 @@ namespace motor
         return true;
     }
 } // namespace motor
+
+
+#ifdef FOC_BENCH
+// 离线测量固件，用户命令触发。只允许在六路已强制拉低的锁存停机态运行。
+bool low::offline(const char *line)
+{
+    if(!motor::outputs_forced_low() || pwm::get_fault_code()!=motor::fault_code::EMERGENCY_STOP) {
+        puts("REJECTED");
+        return true;
+    }
+    unsigned old,div,cycle,order;
+    free(memory);
+    memory=nullptr;
+    rec[0].n=rec[1].n=0;
+    if(sscanf(line,"MAP %f %u",&magnitude,&old)==2) {
+        kind=5;
+        constexpr unsigned n=2160;
+        capacity=n*2*sizeof(Window);
+        memory=static_cast<uint8_t*>(calloc(1,capacity));
+        if(!memory){puts("ALLOC_FAIL");return true;}
+        scan[0]=scan[1]=0;
+        old_window=old;
+        __atomic_store_n(&scan_count,n,__ATOMIC_RELEASE);
+        while(__atomic_load_n(&scan[0],__ATOMIC_ACQUIRE)<n || __atomic_load_n(&scan[1],__ATOMIC_ACQUIRE)<n)vTaskDelay(1);
+        __atomic_store_n(&scan_count,0U,__ATOMIC_RELEASE);
+        old_window=false;
+    } else if(sscanf(line,"STATIC %u %u %u",&div,&cycle,&order)==3 && div<=1 && cycle>=1 && cycle<=5) {
+        kind=6;
+        constexpr int n=4608;
+        capacity=n*10*sizeof(uint16_t);
+        memory=static_cast<uint8_t*>(calloc(1,capacity));
+        if(!memory){puts("ALLOC_FAIL");return true;}
+        __atomic_store_n(&raw_scan,true,__ATOMIC_RELEASE);
+        vTaskDelay(2);
+        adc_ll_set_sar_clk_div(ADC_UNIT_1,div);
+        adc_ll_set_sample_cycle(cycle);
+        auto dst=reinterpret_cast<uint16_t*>(memory);
+        unsigned errors=0;
+        for(int i=0;i<n;++i)for(unsigned j=0;j<5;++j) {
+            // 每路读两次，分别对照正序、倒序、母线在左 B 前三种扫描次序。
+            const unsigned map[]={0,4,1,2,3};
+            const unsigned ch=order==0?j:order==1?4-j:map[j];
+            for(int r=0;r<2;++r)if(!adc::read(adc::CHANNEL[ch],dst[i*10+ch*2+r]))++errors;
+        }
+        adc_ll_set_sar_clk_div(ADC_UNIT_1,0);
+        adc_ll_set_sample_cycle(2);
+        __atomic_store_n(&raw_scan,false,__ATOMIC_RELEASE);
+        printf("ADC errors=%u\n",errors);
+    } else {puts("REJECTED");return true;}
+    puts("END offline");
+    return true;
+}
+#endif

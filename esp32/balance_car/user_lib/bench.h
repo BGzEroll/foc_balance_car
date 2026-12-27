@@ -1,5 +1,6 @@
 #pragma once
 #include "servo.h"
+#include "hw/motor.h"
 #include "low.h"
 #include "timing.h"
 #include "hw/sensor.h"
@@ -130,7 +131,13 @@ namespace bench
             servo::read(state);
             const float angles[2]={state.wheel[0].angle_rad,state.wheel[1].angle_rad};
             float goals[2]={};
-            if(!low::prepare(t.ms,t.stride,t.wave==9?2:1,t.left==0)) {
+            if(t.wave==11){
+                motor::foc_info info{};
+                motor::get_info(info);
+                low::base_seq=info.command_sequence;
+            }
+            unsigned type=t.wave==9?2:t.wave==11?3:t.wave==4 && t.ms>6000?4:1;
+            if(!low::prepare(t.ms,t.stride,type,t.wave==11?t.hz:t.left==0)) {
                 puts("ALLOC_FAIL");
                 free(w.data);
                 __atomic_store_n(&busy,0U,__ATOMIC_RELEASE);
@@ -143,6 +150,7 @@ namespace bench
                 auto n = ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
                 elapsed += period * n;
                 skipped += n - 1;
+                const auto read_us=esp_timer_get_time();
                 if(!servo::read(state))
                     break;
                 auto begin = esp_timer_get_time();
@@ -154,6 +162,17 @@ namespace bench
                 float request[2];
                 for(unsigned i=0;i<2;++i)
                     request[i]=stimulus(t,i,elapsed,state,angles[i],goals[i]);
+                if(t.wave==11) {
+                    auto &p=reinterpret_cast<low::Path*>(low::memory)[done];
+                    request[0]=p.target[0]=done%2?t.left:-t.left;
+                    request[1]=p.target[1]=done%2?t.right:-t.right;
+                    p.imu=state.imu_us;
+                    p.estimate=state.estimate_us;
+                    p.state=state.timestamp_us;
+                    p.encoder[0]=state.wheel[0].encoder_us;p.encoder[1]=state.wheel[1].encoder_us;
+                    p.read=read_us;p.begin=begin;p.end=begin+cost;
+                    low::commands=done+1;
+                }
                 if(__atomic_load_n(&cancel,__ATOMIC_ACQUIRE) ||
                    !servo::publish(request[0],request[1]))break;
                 const auto now = esp_timer_get_time();
@@ -172,6 +191,7 @@ namespace bench
             }
             ESP_ERROR_CHECK(esp_timer_stop(timer));
             ulTaskNotifyTake(pdTRUE, 0);
+            if(t.wave==11)vTaskDelay(2);
             servo::stop();
             low::finish();
             const auto caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
@@ -216,6 +236,16 @@ namespace bench
                     printf("POINT %d %u %.2f %.5f %.5f %.4f\n", i, p.us, p.target, p.id, p.iq, p.speed);
                 }
             puts("END step");
+            return true;
+        }
+        if(!strncmp(line,"MAP ",4) || !strncmp(line,"STATIC ",7))return low::offline(line);
+        if(!strcmp(line,"LOSS") && !busy){
+            if(servo::publish(.08f,-.08f)){
+                vTaskDelay(40);
+                motor::foc_info info{};
+                motor::get_info(info);
+                printf("LOSS %u %lld %d\n",unsigned(info.fault.code),static_cast<long long>(info.fault.timestamp_us-info.command_us),motor::outputs_forced_low());
+            }
             return true;
         }
         if(!strcmp(line,"FETCH") && low::memory){
