@@ -1,0 +1,44 @@
+cem1 --seed 1201
+nom1 --seed 1201 --nominal
+scale1 --scale --seed 1201
+cem2 --seed 1202
+nom2 --seed 1202 --nominal
+scale2 --scale --seed 1202
+p24_1 --seed 1201 --ppo --width 24 --rounds 104 --check 8
+p24_2 --seed 1202 --ppo --width 24 --rounds 104 --check 8
+p64_1 --seed 1201 --ppo --width 64 --rounds 104 --check 8
+p64_2 --seed 1202 --ppo --width 64 --rounds 104 --check 8
+p128_1 --seed 1201 --ppo --width 128 --rounds 104 --check 8
+p128_2 --seed 1202 --ppo --width 128 --rounds 104 --check 8
+coldp1 --seed 1201 --cold --ppo --rounds 120 --check 8
+coldp2 --seed 1202 --cold --ppo --rounds 120 --check 8
+cold19_1 --cold --dim 19 --seed 1201 --rounds 32 --length 330
+cold15_1 --cold --dim 15 --seed 1201 --rounds 32 --length 330
+cold20_1 --cold --dim 20 --seed 1201 --rounds 32 --length 330
+flag0_1 --cold --flags 0 --seed 1201 --rounds 32 --length 330
+flag3_1 --cold --flags 3 --seed 1201 --rounds 32 --length 330
+cold19_2 --cold --dim 19 --seed 1202 --rounds 32 --length 330
+cold15_2 --cold --dim 15 --seed 1202 --rounds 32 --length 330
+cold20_2 --cold --dim 20 --seed 1202 --rounds 32 --length 330
+flag0_2 --cold --flags 0 --seed 1202 --rounds 32 --length 330
+flag3_2 --cold --flags 3 --seed 1202 --rounds 32 --length 330
+cem1end --resume --rounds 52 --seed 1201
+nom1end --resume --rounds 52 --seed 1201 --nominal
+scale1end --resume --rounds 52 --seed 1201 --scale
+cem2end --resume --rounds 52 --seed 1202
+nom2end --resume --rounds 52 --seed 1202 --nominal
+scale2end --resume --rounds 52 --seed 1202 --scale
+fit1 --parent cem1 --stage 1 --seed 2211 --length 640 --rounds 44 --sigma .004
+fit2 --parent cem1 --stage 1 --seed 2212 --length 640 --rounds 44 --sigma .004
+fast1 --parent cem1 --stage 2 --seed 2211 --length 640 --rounds 40
+fit0 --parent cem1 --stage 1 --seed 2211 --length 640 --rounds 44 --sigma .004 --nominal
+fp1 --parent cem1 --stage 1 --ppo --seed 2211 --length 640 --rounds 152 --check 8 --lr .000075
+fp2 --parent cem1 --stage 1 --ppo --seed 2212 --length 640 --rounds 152 --check 8 --lr .000075
+anti1 --parent fit2 --stage 3 --seed 4410 --length 540 --rounds 32 --sigma .006
+anti2 --parent fit2 --stage 3 --seed 4411 --length 540 --rounds 32 --sigma .006
+shift1 --parent fit2 --stage 4 --seed 4410 --length 600 --rounds 32 --sigma .005
+shift2 --parent fit2 --stage 4 --seed 4411 --length 600 --rounds 32 --sigma .005
+continued --resume --parent cem1 --stage 1 --seed 2212 --length 640 --rounds 80 --sigma .004
+anti1more --resume --parent fit2 --stage 3 --seed 4410 --length 540 --rounds 68 --sigma .006
+shift2more --resume --parent fit2 --stage 4 --seed 4411 --length 600 --rounds 68 --sigma .005
+limit --resume --parent fit2 --stage 3 --seed 4410 --length 540 --rounds 120 --sigma .006

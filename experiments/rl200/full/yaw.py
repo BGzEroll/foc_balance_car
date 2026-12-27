@@ -42,8 +42,7 @@ models = {
     "patched": np.load(base / "patched/scale731/best.npy"),
     "555": np.load(out / "policy555.npy"),
 }
-for f in sorted((base / "parents").glob("*.npy")):
-    models[f.stem] = np.load(f)
+models.update(np.load(__import__("pathlib").Path(__file__).with_name("pool.npz")))
 cases = batch(np.random.default_rng(38276))
 scores = np.array([pair(p, cases) for p in models.values()])
 rank = 1 + (-scores).argsort(axis=0).argsort(axis=0)

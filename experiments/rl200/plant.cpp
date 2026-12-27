@@ -150,12 +150,21 @@ namespace
             if(c.mixed && tick >= 1600)
             {
                 float t = (tick - 1600) * .001f;
-                c.voltage = max(6.3f, 8.19f - .31f * t);
-                c.strength = (.72f + .28f * expf(-.22f * t)) * strength0;
-                c.left_gain = .67f * left0 * strength0 / c.strength;
-                c.tau_ms = 1.8f;
-                c.lag_ms = 5 + 3 * sinf(17.1f * t) * cosf(4.2f * t);
-                c.imu_ms = 6 + 2.5f * sinf(8.21f * t);
+                if(c.mixed == 1 || c.mixed == 2)
+                {
+                    c.voltage = max(6.3f, 8.19f - .31f * t);
+                    c.strength = (.72f + .28f * expf(-.22f * t)) * strength0;
+                }
+                if(c.mixed == 1 || c.mixed == 3)
+                {
+                    c.left_gain = .67f * left0 * strength0 / c.strength;
+                    c.tau_ms = 1.8f;
+                }
+                if(c.mixed == 1 || c.mixed == 4)
+                {
+                    c.lag_ms = 5 + 3 * sinf(17.1f * t) * cosf(4.2f * t);
+                    c.imu_ms = 6 + 2.5f * sinf(8.21f * t);
+                }
             }
             s = history[(tick + 16 - int(roundf(c.imu_ms))) % 16];
             s.roll += c.roll_offset;

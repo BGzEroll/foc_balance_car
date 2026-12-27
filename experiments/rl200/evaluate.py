@@ -180,6 +180,10 @@ def actor(name):
     if name == "parent":
         return r15(), 19, 24, 1
     saved = out / name
+    local = Path(__file__).with_name("full") / (name + ".npy")
+    if not (saved / "best.npy").exists() and local.is_file():
+        p = np.load(local)
+        return p, 19, {1130: 24, 5570: 64, 19330: 128}[len(p)], 1
     par = (
         json.loads((saved / "params.json").read_text())
         if (saved / "params.json").exists()

@@ -18,7 +18,7 @@ for k in ["initial", "audit", "1451"]:
     )
     for seconds in (1, 5, 10):
 
-        def integral(t):
+        def integral(t, a=a, b=b, cost=cost):
             return np.interp(
                 t,
                 np.column_stack((a, b)).ravel(),
