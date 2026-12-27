@@ -89,3 +89,7 @@ idf.py -C "$T/lab" -B "$T/board" -D SDKCONFIG="$T/lab.cfg" -D PROJECT_VER=fresh3
 ```
 
 实车复现前确认现场、线缆、供电和停止手段，复位会转轮标定。仅在授权测试时从对应构建目录用 `esptool --chip esp32s3 -p "$PORT" -b 921600 --after no-reset write-flash @flash_args`。新建独立采集目录，运行 `python "$S/capture.py" balance_car.bin "$T/new/live"` 会显式复位。s 检查、v 冻结序列、待机数字选槽、r 为 LQI 和旁路、u 为直接起立。实验组定义在 road.py，o 无激励，w/W 双向，k/K 和 g/G 低速，d/D 较快，y 留出，p/P 和 i/I 是附加电流组。l 对应 LB，x 紧急停，s 核实，quit 只断串口。收尾从保存的 fixed 构建目录刷回正式版，复位核实版本和标定。不得把该实验副本作为日常固件。
+
+### 第三代手柄试驾版 hold3-pad
+
+用 `python deploy.py holdnet/g020.npy m1v/best.npy --gamepad` 导出，再按上面的实验构建流程使用 `-D PROJECT_VER=hold3-pad`。与 fresh3 使用相同的 holdfinal 权重及输入模式。试驾版固定槽位 1，保留串口遥测、s 状态查询和 x 急停，串口不能起立、注入动作或换网络。上电标定后待机，Xbox 连接并回中后按 RB，从起立首拍开始由第三代 GRU 独立输出。左摇杆纵向控制前后、右摇杆横向控制转向，LB 停止，再次按 RB 仍使用第三代。手柄断开时指令回零，平衡继续。与默认实验构建的串口 u 起立区分开。

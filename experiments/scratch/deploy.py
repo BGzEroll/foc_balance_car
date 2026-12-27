@@ -12,6 +12,7 @@ from world import nominal, np, out, run
 S = Path(__file__).resolve().parent
 root = S.parents[1]
 E = S.parent / "rl200"
+gamepad = "--gamepad" in sys.argv
 lab = out / "lab"
 p = lab / "main"
 for script in ["instrument.py", "deploy.py"]:
@@ -115,6 +116,18 @@ s = (
     .replace(".data(),194", ".data(),242")
 )
 s = s.replace("zjm+-bf<>", "jm+-bf<>" + "".join(trials))
+if gamepad:
+    # 实车手柄版只保留状态查询和急停，禁止串口选模、起立及注入运动。
+    s = s[: s.index(" if(c>='0'")] + s[s.index(" if(c=='x')") :]
+    s = s.replace("void probe(void*){", "void probe(void*){motor::collecting=true;")
+    s = s.replace(
+        " motor::report();",
+        r"""
+ gamepad::state pad{};
+ gamepad::get_state(pad);
+ printf("PAD connected=%d neutral=%d slot=%u\n",pad.connected,pad.neutral_seen,unsigned(expnet::selected));
+ motor::report();""",
+    )
 m.write_text(s)
 f = p / "balance.cpp"
 s = f.read_text()
@@ -175,5 +188,8 @@ s = s.replace(
                         frame.applied[0]=command.current_a[0];frame.applied[1]=command.current_a[1];
                         if(!isfinite(command.current_a[0])""",
 )
+if gamepad:
+    # RB 每次起立都由槽位 1 独立输出，LB 后再次起立仍走相同路径。
+    s = s.replace("owner=lab::unified?2:0;", "owner=2;")
 f.write_text(s)
 subprocess.run(["clang-format", "-i", *p.glob("*.cpp"), p / "actor.h"], check=True)
