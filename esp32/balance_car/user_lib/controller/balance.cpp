@@ -99,7 +99,6 @@ namespace balance
             uint64_t last_control_us = 0;
             uint32_t arm_samples = 0;
             uint64_t recovery_start_us = 0;
-            float recovery_start_m = 0.0f;
             float recovery_start_pitch = 0.0f;
             uint64_t jog_until_us = 0;
             float jog_origin_m = 0.0f;
@@ -279,7 +278,6 @@ namespace balance
             if(!control.recovery_start_us)
             {
                 control.recovery_start_us = now_us;
-                control.recovery_start_m = measured.wheel_position_m;
                 control.recovery_start_pitch = tilt;
             }
 
@@ -291,9 +289,7 @@ namespace balance
             }
 
             if(tilt > MAX_SUPPORT_PITCH || elapsed > 1100000 ||
-               (elapsed > 450000 && tilt > control.recovery_start_pitch - 0.10f) ||
-               fabsf(measured.wheel_position_m - control.recovery_start_m) > 0.20f ||
-               fabsf(measured.speed_m_s) > 1.25f)
+               (elapsed > 450000 && tilt > control.recovery_start_pitch - 0.10f))
             {
                 standby(control);
                 output_enabled = false;

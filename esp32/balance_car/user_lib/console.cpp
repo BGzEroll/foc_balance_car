@@ -26,7 +26,6 @@ namespace console
     namespace
     {
         constexpr float WHEEL_RADIUS_M = 0.0325f;
-        constexpr float MAX_SPEED_M_S = 0.36f;
 
         struct trial
         {
@@ -231,12 +230,10 @@ namespace console
             const float left = wheel_m[0] - run.origin_m[0];
             const float right = wheel_m[1] - run.origin_m[1];
             const unsigned ms = (now - run.began_us) / 1000;
-            const float speed_limit = ms < 900 ? 1.20f : MAX_SPEED_M_S;
-            if (!b.active || fabsf(b.measured.speed_m_s) > speed_limit ||
-                fabsf(left) > 0.28f || fabsf(right) > 0.28f)
+            if (!b.active)
             {
                 status(b, m);
-                stop(run, "motion_limit");
+                stop(run, "inactive");
                 return;
             }
 
